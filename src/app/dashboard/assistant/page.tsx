@@ -302,7 +302,7 @@ export default function AssistantPage() {
 
         {pending ? (
           <div className="flex items-center gap-2 text-xs text-muted-dark" role="status">
-            <LoaderCircle size={14} className="animate-spin" />
+            <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
             Reading the plan and the hourly forecast
           </div>
         ) : null}
@@ -338,7 +338,7 @@ export default function AssistantPage() {
             )}
             aria-label="Send question"
           >
-            <ArrowUp size={18} />
+            <ArrowUp size={18} aria-hidden="true" />
           </button>
         </form>
         <p className="mt-2 text-[10px] leading-relaxed text-muted-dark">

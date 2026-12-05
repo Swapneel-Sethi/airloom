@@ -33,6 +33,12 @@ test("provenance never claims demo is live Open-Meteo", () => {
   }
 });
 
+test("demo environment reports zero freshness from a valid timestamp", () => {
+  const environment = buildDemoEnvironment("delhi");
+  assert.equal(environment.freshnessMinutes, 0);
+  assert.ok(Number.isFinite(Date.parse(environment.fetchedAt)));
+});
+
 test("demo city consistency: demo environment uses demoCity", () => {
   const mumbaiEnv = buildDemoEnvironment("mumbai");
   assert.equal(mumbaiEnv.location.name, "Mumbai");

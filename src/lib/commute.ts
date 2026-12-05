@@ -22,9 +22,9 @@ export function compareCommute(
   const ambient =
     pm25AtHour(environment.hourly, date, hour) ??
     environment.pollutants.find((item) => item.key === "pm25")?.value ??
-    0;
+    null;
 
-  const selected = profile.transport.length > 0 ? profile.transport : [];
+  const selected = profile.transport;
   const distance = profile.commuteDistanceKm;
 
   if (selected.length === 0) {
@@ -38,6 +38,17 @@ export function compareCommute(
     };
   }
 
+  if (ambient === null) {
+    return {
+      available: false,
+      distanceKm: distance,
+      departureHour: hour,
+      ambientPm25: null,
+      options: [],
+      note: "PM2.5 is unavailable at this hour, so a commute exposure comparison cannot be calculated.",
+    };
+  }
+
   const options: CommuteOption[] = selected
     .map((mode): CommuteOption | null => {
       const meta = transportMeta(mode);
@@ -46,8 +57,9 @@ export function compareCommute(
         mode === "remote" ? 0 : Math.round((distance / meta.speedKmh) * 60);
       const hours = durationMin / 60;
       const exposureProxy =
-        mode === "remote" ? ambient * 0.22 : ambient * meta.exposureFactor * hours;
-      const co2Kg = Math.round(distance * meta.co2PerKm * 100) / 100;
+        mode === "remote" ? 0 : ambient * meta.exposureFactor * hours;
+      const co2Kg =
+        mode === "remote" ? 0 : Math.round(distance * meta.co2PerKm * 100) / 100;
 
       return {
         mode,
@@ -110,7 +122,7 @@ export function compareCommute(
     option.exposureClass =
       ratio < 0.45 ? "Lower" : ratio < 0.75 ? "Moderate" : "Higher";
     if (option.mode === "remote") {
-      option.why = "No trip. Exposure reflects indoor air at home.";
+      option.why = "No trip. Zero travel exposure and zero travel emissions.";
     } else if (option.mode === recommended.mode) {
       option.why =
         option.exposureProxy <= lowestExposure * 1.05

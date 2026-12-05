@@ -6,7 +6,7 @@ import type {
   UserProfile,
 } from "./types";
 import { dateOf } from "./windows";
-import { hasSensitivity } from "./profile";
+import { planningThreshold } from "./profile";
 import { findBestWindow } from "./windows";
 import { formatNumber } from "./format";
 
@@ -52,8 +52,7 @@ export function buildIndoorOutlook(
   const estimated = estimateIndoorPm25(outdoorPm25, profile);
   const purifierAvailable = profile.ventilation.includes("purifier");
   const date = dateOf(environment.currentTime);
-  const sensitive = hasSensitivity(profile);
-  const ventThreshold = sensitive ? 30 : 40;
+  const ventThreshold = planningThreshold(profile);
   const bestWindow = findBestWindow(environment.hourly, date, 6, 22, 2);
   const ventilationWindow =
     bestWindow && bestWindow.avgPm25 < ventThreshold ? bestWindow : null;

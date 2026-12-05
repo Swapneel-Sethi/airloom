@@ -33,8 +33,10 @@
   --sev-unavailable: #6f6f6c;
 }
 
-* {
-  border-color: var(--color-line);
+@layer base {
+  * {
+    border-color: var(--color-line);
+  }
 }
 
 html {

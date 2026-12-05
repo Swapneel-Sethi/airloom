@@ -52,11 +52,11 @@ export default function TodayPage() {
   }
 
   const { plan } = derived;
+  const plannedExposure = plan.outdoorExposureProxy;
+  const baselineExposure = plan.baselineExposureProxy;
   const delta =
-    plan.baselineExposureProxy && plan.outdoorExposureProxy !== null && plan.baselineExposureProxy > 0
-      ? Math.round(
-          ((plan.outdoorExposureProxy - plan.baselineExposureProxy) / plan.baselineExposureProxy) * 100,
-        )
+    plannedExposure !== null && baselineExposure !== null && baselineExposure > 0
+      ? Math.round(((plannedExposure - baselineExposure) / baselineExposure) * 100)
       : null;
 
   return (
@@ -74,20 +74,20 @@ export default function TodayPage() {
         <div className="mt-6">
           <WindowSummary plan={plan} />
         </div>
-        {delta !== null ? (
+        {delta !== null && plannedExposure !== null && baselineExposure !== null ? (
           <div className="mt-6 max-w-xl">
             <div className="flex items-center justify-between text-[11px] text-muted-dark">
               <span>Exposure proxy with this plan</span>
               <span className="tnum">
-                {formatNumber(plan.outdoorExposureProxy ?? 0, 0)} vs{" "}
-                {formatNumber(plan.baselineExposureProxy ?? 0, 0)} µg/m³·h
+                {formatNumber(plannedExposure, 0)} vs{" "}
+                {formatNumber(baselineExposure, 0)} µg/m³·h
               </span>
             </div>
             <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
               <div
                 className="h-full rounded-full bg-ink-light"
                 style={{
-                  width: `${Math.max(6, Math.min(100, Math.round(((plan.outdoorExposureProxy ?? 0) / Math.max(1, plan.baselineExposureProxy ?? 1)) * 100)))}%`,
+                  width: `${Math.max(6, Math.min(100, Math.round((plannedExposure / Math.max(1, baselineExposure)) * 100)))}%`,
                 }}
               />
             </div>

@@ -2,7 +2,7 @@ import { ACTIVITY_MET } from "./constants";
 import { compareCommute, transportMeta } from "./commute";
 import { formatNumber } from "./format";
 import { estimateIndoorPm25 } from "./indoor";
-import { hasSensitivity } from "./profile";
+import { hasSensitivity, planningThreshold } from "./profile";
 import type {
   DailyPlan,
   DayWindow,
@@ -72,7 +72,7 @@ export function buildPlan(
   const today = dateOf(environment.currentTime);
   const currentHour = Number(environment.currentTime.slice(11, 13));
   const sensitive = hasSensitivity(profile);
-  const caution = sensitive ? 30 : 40;
+  const caution = planningThreshold(profile);
   const high = sensitive ? 55 : 75;
 
   const windowCache = new Map<
@@ -116,13 +116,19 @@ export function buildPlan(
             : "night";
 
   const activityDate = activityHour <= currentHour ? shiftDate(today, 1) : today;
+  const activityStats = windowStats(
+    environment.hourly,
+    activityDate,
+    activityHour,
+    activityHour + 1,
+  );
   const activityPm =
     pm25AtHour(environment.hourly, activityDate, activityHour) ??
-    windowStats(environment.hourly, activityDate, activityHour, activityHour + 1)
-      .avgPm25;
+    (activityStats.count > 0 ? activityStats.avgPm25 : null);
   const activityBest = windowsFor(activityDate).best;
   const shouldMoveActivity =
     profile.activity !== "none" &&
+    activityPm !== null &&
     activityBest !== null &&
     activityPm > caution &&
     activityBest.avgPm25 < activityPm * 0.85;
@@ -176,6 +182,7 @@ export function buildPlan(
     if (block.key === "commute" && recommendedCommute) {
       const switchMode =
         recommendedCommute.mode !== profile.transport[0] &&
+        commuteComparison.ambientPm25 !== null &&
         commuteComparison.ambientPm25 >= caution;
       const exposureSaving =
         highestCommute && highestCommute.exposureProxy > 0
@@ -191,7 +198,7 @@ export function buildPlan(
         action: switchMode
           ? `Take ${recommendedCommute.label.toLowerCase()} for this trip`
           : `Keep ${recommendedCommute.label.toLowerCase()} for this trip`,
-        reason: `Ambient PM2.5 at ${String(commuteHour).padStart(2, "0")}:00 is ${formatNumber(commuteComparison.ambientPm25, 0)} µg/m³. ${recommendedCommute.label} gives the lowest exposure proxy of your options at ${formatNumber(recommendedCommute.exposureProxy, 0)} µg/m³·h.`,
+        reason: `Ambient PM2.5 at ${String(commuteHour).padStart(2, "0")}:00 is ${commuteComparison.ambientPm25 !== null ? `${formatNumber(commuteComparison.ambientPm25, 0)} µg/m³` : "unavailable"}. ${recommendedCommute.label} gives the lowest exposure proxy of your options at ${formatNumber(recommendedCommute.exposureProxy, 0)} µg/m³·h.`,
         why: [
           `Travel time is about ${recommendedCommute.durationMin} minutes for ${formatNumber(profile.commuteDistanceKm, 1)} km.`,
           `${recommendedCommute.comfort}.`,
@@ -213,6 +220,18 @@ export function buildPlan(
     }
 
     if (block.key === activityBlockKey && profile.activity !== "none") {
+      if (activityPm === null) {
+        return {
+          ...base,
+          action: "Activity timing needs a PM2.5 reading",
+          reason: "No verified PM2.5 value is available for your saved activity time, so Airloom cannot judge the session.",
+          why: [
+            "Refresh the air quality data before deciding on outdoor activity.",
+            "Keep the session short or move it indoors until a reading is available.",
+          ],
+          impact: null,
+        };
+      }
       if (shouldMoveActivity && activityBest) {
         const delta = Math.round(
           ((activityBest.avgPm25 - activityPm) / activityPm) * 100,
@@ -223,7 +242,7 @@ export function buildPlan(
           reason: `PM2.5 at ${String(activityHour).padStart(2, "0")}:00 is ${formatNumber(activityPm, 0)} µg/m³. The lowest two hour window is ${activityBest.label} at ${formatNumber(activityBest.avgPm25, 0)} µg/m³.`,
           why: [
             `Moving the session lowers the exposure proxy by about ${Math.abs(delta)} percent for the same effort.`,
-            `Your household includes ${sensitive ? "a sensitive group, so the activity threshold is 30 µg/m³" : "no flagged sensitive group, so the activity threshold is 40 µg/m³"}.`,
+            `Your household includes ${sensitive ? `a sensitive group, so the activity threshold is ${caution} µg/m³` : `no flagged sensitive group, so the activity threshold is ${caution} µg/m³`}.`,
             "Forecast confidence is higher inside the next 12 hours.",
           ],
           impact: {
@@ -248,7 +267,9 @@ export function buildPlan(
               ? `PM2.5 at ${profile.activityTime} is ${formatNumber(activityPm, 0)} µg/m³, above your ${caution} µg/m³ planning threshold but below the ${high} µg/m³ high threshold. Shorten the session or move it indoors.`
               : `PM2.5 at ${profile.activityTime} is ${formatNumber(activityPm, 0)} µg/m³, below your ${caution} µg/m³ planning threshold.`,
         why: [
-          `The lowest two hour window is ${activityBest?.label ?? "unavailable"} at ${formatNumber(activityBest?.avgPm25 ?? 0, 0)} µg/m³.`,
+          activityBest
+            ? `The lowest two hour window is ${activityBest.label} at ${formatNumber(activityBest.avgPm25, 0)} µg/m³.`
+            : "No verified two hour window is available for the day.",
           "A shorter session lowers the exposure proxy in direct proportion to time.",
         ],
         impact: {
@@ -271,7 +292,9 @@ export function buildPlan(
         reason: `The morning average is ${formatNumber(pm, 0)} µg/m³ of PM2.5, ${pm >= high ? "above" : "below"} the ${high} µg/m³ high exposure threshold for your household.`,
         why: [
           `AQI for this block averages ${aqi}.`,
-          `The day's worst window is ${windows.worst?.label ?? "unavailable"} at ${formatNumber(windows.worst?.avgPm25 ?? 0, 0)} µg/m³.`,
+          windows.worst
+            ? `The day's worst window is ${windows.worst.label} at ${formatNumber(windows.worst.avgPm25, 0)} µg/m³.`
+            : "No verified worst window is available for the day.",
           pm >= high
             ? "Morning inversions trap pollution close to the ground, so early hours are often the dirtiest."
             : "Wind and mixing are doing some of the work for you in this window.",
@@ -297,9 +320,11 @@ export function buildPlan(
         action: bestHere
           ? "Use midday for errands and outdoor time"
           : "Keep midday errands short",
-        reason: bestHere
-          ? `The lowest two hour window falls inside this block at ${formatNumber(windows.best?.avgPm25 ?? 0, 0)} µg/m³.`
-          : `Midday averages ${formatNumber(pm, 0)} µg/m³, and the day's best window is ${windows.best?.label ?? "unavailable"} at ${formatNumber(windows.best?.avgPm25 ?? 0, 0)} µg/m³.`,
+        reason: bestHere && windows.best
+          ? `The lowest two hour window falls inside this block at ${formatNumber(windows.best.avgPm25, 0)} µg/m³.`
+          : windows.best
+            ? `Midday averages ${formatNumber(pm, 0)} µg/m³, and the day's best window is ${windows.best.label} at ${formatNumber(windows.best.avgPm25, 0)} µg/m³.`
+            : `Midday averages ${formatNumber(pm, 0)} µg/m³, and no verified best window is available for the day.`,
         why: [
           `AQI for this block averages ${aqi}.`,
           "Daylight mixing usually lowers ground level concentrations in the afternoon.",
@@ -322,7 +347,7 @@ export function buildPlan(
           pm < caution
             ? "Afternoon is the cleaner half of the day"
             : "Keep the afternoon indoors where you can",
-        reason: `The afternoon average is ${formatNumber(pm, 0)} µg/m³ of PM2.5, against a daily average AQI of ${environment.today?.avgAqi ?? 0}.`,
+        reason: `The afternoon average is ${formatNumber(pm, 0)} µg/m³ of PM2.5, against a daily average AQI of ${environment.today?.avgAqi ?? "unavailable"}.`,
         why: [
           "Afternoon mixing typically lowers PM2.5 before the evening build up.",
           pm < caution
@@ -348,8 +373,7 @@ export function buildPlan(
         2,
       );
       const canVentilate =
-        ventWindow !== null &&
-        ventWindow.avgPm25 < (sensitive ? 30 : 40);
+        ventWindow !== null && ventWindow.avgPm25 < caution;
       return {
         ...base,
         category: "indoor",
@@ -361,8 +385,8 @@ export function buildPlan(
         reason: rising
           ? `Evening averages ${formatNumber(pm, 0)} µg/m³ and the day's worst window starts at ${String(windows.worst?.startHour ?? 18).padStart(2, "0")}:00.`
           : canVentilate
-            ? `Evening averages ${formatNumber(pm, 0)} µg/m³. The ${ventWindow.label} window averages ${formatNumber(ventWindow.avgPm25, 0)} µg/m³, below your ${sensitive ? 30 : 40} µg/m³ ventilation threshold.`
-            : `Evening averages ${formatNumber(pm, 0)} µg/m³. No evening window falls below your ${sensitive ? 30 : 40} µg/m³ ventilation threshold, so keep windows closed.`,
+            ? `Evening averages ${formatNumber(pm, 0)} µg/m³. The ${ventWindow.label} window averages ${formatNumber(ventWindow.avgPm25, 0)} µg/m³, below your ${caution} µg/m³ ventilation threshold.`
+            : `Evening averages ${formatNumber(pm, 0)} µg/m³. No evening window falls below your ${caution} µg/m³ ventilation threshold, so keep windows closed.`,
         why: [
           `Outdoor PM2.5 is ${formatNumber(pm, 0)} µg/m³ in this block.`,
           indoorEstimate !== null
@@ -412,22 +436,31 @@ export function buildPlan(
     };
   });
 
-  const primaryMode = profile.transport[0] ?? "transit";
-  const primaryMeta = transportMeta(primaryMode);
+  const primaryMode = profile.transport[0] ?? null;
+  const primaryMeta = primaryMode ? transportMeta(primaryMode) : undefined;
   const commuteHours =
-    primaryMode === "remote"
+    primaryMode === null || primaryMode === "remote"
       ? 0
       : profile.commuteDistanceKm / (primaryMeta?.speedKmh ?? 18);
   const baselineCommutePm =
     pm25AtHour(environment.hourly, resolveDate(commuteHour, commuteHour + 1, currentHour, today), commuteHour) ??
     commuteComparison.ambientPm25;
   const baselineExposure =
-    activityPm * activityMet +
-    baselineCommutePm * (primaryMeta?.exposureFactor ?? 1) * commuteHours;
-  const plannedActivityPm = shouldMoveActivity && activityBest ? activityBest.avgPm25 : activityPm;
+    baselineCommutePm === null
+      ? null
+      : activityPm !== null
+        ? activityPm * activityMet +
+          baselineCommutePm * (primaryMeta?.exposureFactor ?? 1) * commuteHours
+        : null;
+  const plannedActivityPm =
+    shouldMoveActivity && activityBest ? activityBest.avgPm25 : activityPm;
   const plannedExposure =
-    plannedActivityPm * activityMet +
-    (recommendedCommute?.exposureProxy ?? baselineCommutePm * commuteHours);
+    baselineCommutePm === null ||
+    plannedActivityPm === null
+      ? null
+      : plannedActivityPm * activityMet +
+        (recommendedCommute?.exposureProxy ??
+          baselineCommutePm * commuteHours);
 
   const top =
     recommendations.find((item) => item.block === "commute") ??
@@ -444,8 +477,8 @@ export function buildPlan(
     blocks: recommendations,
     bestWindow,
     worstWindow,
-    outdoorExposureProxy: Math.round(plannedExposure),
-    baselineExposureProxy: Math.round(baselineExposure),
+    outdoorExposureProxy: plannedExposure === null ? null : Math.round(plannedExposure),
+    baselineExposureProxy: baselineExposure === null ? null : Math.round(baselineExposure),
     sensitivity: sensitive ? "sensitive" : "standard",
   };
 }

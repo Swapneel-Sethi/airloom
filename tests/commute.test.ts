@@ -73,5 +73,23 @@ test("remote work is No trip not 0 minutes for distance", () => {
 
   const remote = result.options.find((o) => o.mode === "remote")!;
   assert.equal(remote.durationMin, 0);
+  assert.equal(remote.exposureProxy, 0, "remote has zero travel exposure");
+  assert.equal(remote.co2Kg, 0, "remote has zero travel emissions");
   assert.ok(remote.why.includes("No trip"), "remote described as No trip");
+});
+
+test("missing PM2.5 is reported as unavailable, not as zero exposure", () => {
+  const noPm25 = {
+    ...delhi,
+    pollutants: delhi.pollutants.map((item) =>
+      item.key === "pm25" ? { ...item, value: null } : item,
+    ),
+    hourly: delhi.hourly.map((point) => ({ ...point, pm25: null })),
+  };
+  const result = compareCommute(noPm25, DEFAULT_PROFILE, 8);
+
+  assert.equal(result.available, false);
+  assert.equal(result.ambientPm25, null);
+  assert.deepEqual(result.options, []);
+  assert.ok(result.note.includes("unavailable"));
 });

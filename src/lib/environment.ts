@@ -105,7 +105,9 @@ async function fetchJson<T>(url: string): Promise<T> {
   const response = await fetch(url, {
     headers: { accept: "application/json" },
     signal: AbortSignal.timeout(9000),
-    next: { revalidate: 600 },
+    // Airloom owns freshness. Never let the framework cache an upstream
+    // response and then label it as a freshly fetched reading.
+    cache: "no-store",
   });
   if (!response.ok) {
     throw new EnvironmentError(
@@ -207,13 +209,33 @@ function withFreshness(environment: Environment): Environment {
   return { ...environment, freshnessMinutes: minutes };
 }
 
+function markCached(environment: Environment, note: string): Environment {
+  const reusedNote =
+    "This is a reused reading, not a live fetch. Check the model timestamp before acting on it.";
+  return withFreshness({
+    ...environment,
+    source: "cached",
+    dataNote: note,
+    limitations: environment.limitations.includes(reusedNote)
+      ? environment.limitations
+      : [...environment.limitations, reusedNote],
+  });
+}
+
 export async function fetchLiveEnvironment(
   location: GeoLocation,
 ): Promise<Environment> {
   const key = `${location.latitude.toFixed(3)},${location.longitude.toFixed(3)}`;
   const cached = cache.get(key);
   if (cached && Date.now() - cached.storedAt < LIVE_TTL_MS) {
-    return withFreshness(cached.environment);
+    const reused = withFreshness(cached.environment);
+    if (reused.source === "cached" || reused.freshnessMinutes * 60000 > LIVE_TTL_MS) {
+      return markCached(
+        cached.environment,
+        "The model timestamp is older than the live window. Airloom kept the last reading instead of pretending it is live.",
+      );
+    }
+    return reused;
   }
 
   try {
@@ -255,17 +277,18 @@ export async function fetchLiveEnvironment(
     const hourly = combineHourly(air, weather);
     const today = air.current.time.slice(0, 10);
     const todayPoints = pointsForDay(hourly, today);
-    const values = todayPoints
-      .map((point) => point.aqi)
-      .filter((value): value is number => value !== null);
-
-    const peakPoint = todayPoints.reduce(
-      (best, point) => ((point.aqi ?? 0) > (best.aqi ?? 0) ? point : best),
-      todayPoints[0],
+    const validTodayPoints = todayPoints.filter(
+      (point): point is typeof point & { aqi: number } => point.aqi !== null,
     );
-    const lowPoint = todayPoints.reduce(
-      (best, point) => ((point.aqi ?? 999) < (best.aqi ?? 999) ? point : best),
-      todayPoints[0],
+    const values = validTodayPoints.map((point) => point.aqi);
+
+    const peakPoint = validTodayPoints.reduce(
+      (best, point) => (point.aqi > best.aqi ? point : best),
+      validTodayPoints[0],
+    );
+    const lowPoint = validTodayPoints.reduce(
+      (best, point) => (point.aqi < best.aqi ? point : best),
+      validTodayPoints[0],
     );
 
     const yesterday = new Date(`${today}T00:00:00Z`);
@@ -310,29 +333,17 @@ export async function fetchLiveEnvironment(
         : null,
       hourly,
       today:
-        todayPoints.length > 0 && values.length > 0
+        values.length > 0 && bestWindow && worstWindow
           ? {
               avgAqi: Math.round(
                 values.reduce((sum, value) => sum + value, 0) / values.length,
               ),
-              peakAqi: peakPoint?.aqi ?? 0,
-              peakHour: peakPoint?.hour ?? 0,
-              lowAqi: lowPoint?.aqi ?? 0,
-              lowHour: lowPoint?.hour ?? 0,
-              bestWindow: bestWindow ?? {
-                startHour: 14,
-                endHour: 16,
-                label: "14:00 to 16:00",
-                avgPm25: 0,
-                avgAqi: 0,
-              },
-              worstWindow: worstWindow ?? {
-                startHour: 7,
-                endHour: 9,
-                label: "07:00 to 09:00",
-                avgPm25: 0,
-                avgAqi: 0,
-              },
+              peakAqi: peakPoint.aqi,
+              peakHour: peakPoint.hour,
+              lowAqi: lowPoint.aqi,
+              lowHour: lowPoint.hour,
+              bestWindow,
+              worstWindow,
             }
           : null,
       yesterdayAvgAqi:
@@ -348,16 +359,24 @@ export async function fetchLiveEnvironment(
         "Live model output from CAMS global air quality via Open-Meteo, paired with Open-Meteo weather.",
     };
 
-    cache.set(key, { environment, storedAt: Date.now() });
-    return withFreshness(environment);
+    const aged = withFreshness(environment);
+    if (aged.freshnessMinutes * 60000 > LIVE_TTL_MS) {
+      const stale = markCached(
+        environment,
+        "The provider returned an older model timestamp. Airloom labels it as cached, not live.",
+      );
+      cache.set(key, { environment: stale, storedAt: Date.now() });
+      return stale;
+    }
+
+    cache.set(key, { environment: aged, storedAt: Date.now() });
+    return aged;
   } catch (error) {
     if (cached && Date.now() - cached.storedAt < STALE_TTL_MS) {
-      return withFreshness({
-        ...cached.environment,
-        source: "cached",
-        dataNote:
-          "The live provider did not respond. This is the last reading Airloom fetched, kept for a limited time.",
-      });
+      return markCached(
+        cached.environment,
+        "The live provider did not respond. This is the last reading Airloom fetched, kept for a limited time.",
+      );
     }
     throw error instanceof EnvironmentError
       ? error

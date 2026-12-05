@@ -37,11 +37,11 @@ export default function SwapsPage() {
   }
 
   const { plan } = derived;
+  const plannedExposure = plan.outdoorExposureProxy;
+  const baselineExposure = plan.baselineExposureProxy;
   const delta =
-    plan.baselineExposureProxy && plan.outdoorExposureProxy !== null && plan.baselineExposureProxy > 0
-      ? Math.round(
-          ((plan.outdoorExposureProxy - plan.baselineExposureProxy) / plan.baselineExposureProxy) * 100,
-        )
+    plannedExposure !== null && baselineExposure !== null && baselineExposure > 0
+      ? Math.round(((plannedExposure - baselineExposure) / baselineExposure) * 100)
       : null;
 
   return (
@@ -61,15 +61,17 @@ export default function SwapsPage() {
           <div>
             <p className="text-[11px] uppercase tracking-[0.12em] text-muted-dark">Current routine</p>
             <p className="tnum mt-1.5 text-2xl">
-              {formatNumber(plan.baselineExposureProxy ?? 0, 0)}
-              <span className="ml-1 text-xs text-muted-dark">µg/m³·h</span>
+              {plan.baselineExposureProxy === null
+                ? "Unavailable"
+                : `${formatNumber(plan.baselineExposureProxy, 0)} µg/m³·h`}
             </p>
           </div>
           <div className="sm:border-l sm:border-line-dark sm:pl-4">
             <p className="text-[11px] uppercase tracking-[0.12em] text-muted-dark">With this plan</p>
             <p className="tnum mt-1.5 text-2xl">
-              {formatNumber(plan.outdoorExposureProxy ?? 0, 0)}
-              <span className="ml-1 text-xs text-muted-dark">µg/m³·h</span>
+              {plan.outdoorExposureProxy === null
+                ? "Unavailable"
+                : `${formatNumber(plan.outdoorExposureProxy, 0)} µg/m³·h`}
             </p>
           </div>
           <div className="sm:border-l sm:border-line-dark sm:pl-4">
@@ -84,7 +86,14 @@ export default function SwapsPage() {
             <div
               className="h-full rounded-full bg-ink-light"
               style={{
-                width: `${Math.max(6, Math.min(100, Math.round(((plan.outdoorExposureProxy ?? 0) / Math.max(1, plan.baselineExposureProxy ?? 1)) * 100)))}%`,
+                width: `${
+                  plannedExposure !== null && baselineExposure !== null && baselineExposure > 0
+                    ? Math.max(
+                        6,
+                        Math.min(100, Math.round((plannedExposure / baselineExposure) * 100)),
+                      )
+                    : 0
+                }%`,
               }}
             />
           </div>

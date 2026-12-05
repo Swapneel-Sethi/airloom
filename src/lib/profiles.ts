@@ -28,12 +28,14 @@ export interface KeyValueStorage {
   removeItem(key: string): void;
 }
 
+const MAX_STORED_PROFILES = 20;
+
 const storedProfileSchema = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1),
+  id: z.string().min(1).max(64),
+  name: z.string().min(1).max(40),
   profile: profileSchema,
-  createdAt: z.string().min(1),
-  updatedAt: z.string().min(1),
+  createdAt: z.string().min(1).max(40),
+  updatedAt: z.string().min(1).max(40),
 });
 
 function nowIso(): string {
@@ -55,6 +57,7 @@ export function parseProfiles(raw: string | null): StoredProfile[] {
     const profiles: StoredProfile[] = [];
     const ids = new Set<string>();
     for (const item of parsed) {
+      if (profiles.length >= MAX_STORED_PROFILES) break;
       const result = storedProfileSchema.safeParse(item);
       if (!result.success || ids.has(result.data.id)) continue;
       ids.add(result.data.id);

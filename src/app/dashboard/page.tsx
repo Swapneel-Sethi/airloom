@@ -88,9 +88,12 @@ export default function OverviewPage() {
   const { plan, indoor } = derived;
   const aqi = environment.aqi;
   const top = plan.blocks.find((block) => block.block === "commute") ?? plan.blocks[0];
+  const trendValues = chart.data
+    .map((point) => point.value)
+    .filter((value): value is number => value !== null);
   const trend =
-    chart.data.length > 1
-      ? (chart.data[chart.data.length - 1].value ?? 0) - (chart.data[0].value ?? 0)
+    trendValues.length > 1
+      ? trendValues[trendValues.length - 1] - trendValues[0]
       : 0;
 
   return (
@@ -267,7 +270,7 @@ export default function OverviewPage() {
               : "PM2.5 stays close to its current level through this window. Timing matters less than duration."}{" "}
           The lowest two hour window is {plan.bestWindow?.label ?? "unavailable"} at{" "}
           <span className="tnum text-ink-light">
-            {formatNumber(plan.bestWindow?.avgPm25 ?? 0, 0)} µg/m³
+            {plan.bestWindow ? `${formatNumber(plan.bestWindow.avgPm25, 0)} µg/m³` : "unavailable"}
           </span>
           .
         </p>
@@ -294,9 +297,15 @@ export default function OverviewPage() {
         <div className="rounded-3xl border border-line-dark bg-surface p-5">
           <h2 className="text-lg">Indoor now</h2>
           <p className="mt-2 text-xs text-muted-dark">
-            Outdoor PM2.5 is {formatNumber(indoor.outdoorPm25 ?? 0, 0)} µg/m³. With your setup the
-            occupied room is estimated at{" "}
-            <span className="tnum text-ink-light">{formatNumber(indoor.estimatedPm25 ?? 0, 0)} µg/m³</span>.
+            {indoor.outdoorPm25 === null
+              ? "Outdoor PM2.5 is unavailable, so no indoor estimate can be calculated."
+              : `Outdoor PM2.5 is ${formatNumber(indoor.outdoorPm25, 0)} µg/m³. With your setup the occupied room is estimated at `}
+            {indoor.outdoorPm25 !== null ? (
+              <span className="tnum text-ink-light">
+                {indoor.estimatedPm25 === null ? "unavailable" : `${formatNumber(indoor.estimatedPm25, 0)} µg/m³`}
+              </span>
+            ) : null}
+            {indoor.outdoorPm25 !== null ? "." : null}
           </p>
           <div className="mt-4 space-y-2">
             {indoor.actions.slice(0, 2).map((action) => (

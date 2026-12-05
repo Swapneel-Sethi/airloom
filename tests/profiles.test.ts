@@ -7,6 +7,9 @@ import {
   repairProfile,
   effectiveLocation,
   parseStoredProfile,
+  profileSchema,
+  planningThreshold,
+  PLANNING_THRESHOLDS,
 } from "../src/lib/profile";
 import {
   createStoredProfile,
@@ -409,4 +412,42 @@ test("onboarding does not reset an existing profile (fresh profile used only at 
   assert.equal(creation.name, "User 2");
   assert.deepEqual(existing.profile.household, ["child"]);
   assert.deepEqual(creation.profile.household, []);
+});
+
+test("planning threshold is canonical for each household sensitivity", () => {
+  assert.equal(planningThreshold({ household: ["adult"] }), PLANNING_THRESHOLDS.standard);
+  assert.equal(planningThreshold({ household: ["adult", "child"] }), PLANNING_THRESHOLDS.sensitive);
+  assert.equal(planningThreshold({ household: [] }), PLANNING_THRESHOLDS.standard);
+});
+
+test("profile schema rejects impossible clock times", () => {
+  const valid = { ...judgeProfile(), commuteTime: "23:59", activityTime: "00:00" };
+  assert.equal(profileSchema.safeParse(valid).success, true);
+  assert.equal(profileSchema.safeParse({ ...valid, commuteTime: "99:99" }).success, false);
+  assert.equal(profileSchema.safeParse({ ...valid, activityTime: "24:00" }).success, false);
+});
+
+test("repairProfile repairs activity time without copying the commute time", () => {
+  const repaired = repairProfile({
+    ...DEFAULT_PROFILE,
+    commuteTime: "09:15",
+    activityTime: "99:99",
+  });
+
+  assert.ok(repaired);
+  assert.equal(repaired.commuteTime, "09:15");
+  assert.equal(repaired.activityTime, DEFAULT_PROFILE.activityTime);
+});
+
+test("stored profile arrays and profile count are bounded", () => {
+  const oversized = {
+    ...createStoredProfile([], baseProfile(), { name: "User 1" }),
+    profile: { ...baseProfile(), household: Array(8).fill("adult") },
+  };
+  assert.equal(parseProfiles(JSON.stringify([oversized])).length, 0);
+
+  const records = Array.from({ length: 25 }, (_, index) =>
+    createStoredProfile([], baseProfile(), { name: `User ${index + 1}` }),
+  );
+  assert.equal(parseProfiles(JSON.stringify(records)).length, 20);
 });

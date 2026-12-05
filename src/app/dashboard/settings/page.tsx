@@ -236,8 +236,7 @@ export default function SettingsPage() {
           <li>Units are metric. Airloom reports µg/m³ and the US EPA index scale.</li>
           <li>Air quality and weather come from public Open-Meteo endpoints. No key is required.</li>
           <li>
-            Assistant questions are sent to Gemini only when a server key is configured. Without a
-            key the built in rule engine answers.
+            Assistant questions go to Nemotron first, then Gemini when a server key is configured. Without a key the built in rule engine answers.
           </li>
         </ul>
         <div className="mt-5 flex flex-wrap gap-3">

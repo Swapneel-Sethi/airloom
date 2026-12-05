@@ -175,7 +175,7 @@ export function LocationDialog({
       className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 px-4 py-10 backdrop-blur-sm sm:items-center"
       role="dialog"
       aria-modal="true"
-      aria-label="Change location"
+      aria-labelledby="location-dialog-title"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -183,7 +183,7 @@ export function LocationDialog({
       <div className="w-full max-w-lg rounded-3xl border border-line-dark bg-[#101010] p-5 text-ink-light sm:p-6">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-lg">Choose a location</h2>
+            <h2 id="location-dialog-title" className="text-lg">Choose a location</h2>
             <p className="mt-1 text-xs text-muted-dark">
               Live readings use the Open-Meteo model for the city coordinate.
             </p>
@@ -194,7 +194,7 @@ export function LocationDialog({
             className="inline-flex size-11 items-center justify-center rounded-lg text-muted-dark hover:bg-white/5 hover:text-ink-light"
             aria-label="Close location dialog"
           >
-            <X size={18} />
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
 

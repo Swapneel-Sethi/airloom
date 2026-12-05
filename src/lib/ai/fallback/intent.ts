@@ -12,19 +12,42 @@ import { swapsAnswer } from "./swaps";
 import { bestTimeAnswer } from "./best-time";
 import { genericAnswer } from "./generic";
 
+function remoteWorkAnswer(context: CopilotContext): CopilotAnswer {
+  if (context.profile.transport.includes("Remote work")) {
+    return commuteAnswer(context);
+  }
+  return {
+    recommendation: "Remote work is not in your saved commute modes, so Airloom cannot compare it for you.",
+    why: [
+      "The assistant only recommends modes you selected in your profile.",
+      "Your saved commute modes are the ones used for the exposure comparison.",
+    ],
+    whatToDo: [
+      "Open settings and add Remote work if it is realistic for your role.",
+      "Keep the saved commute plan until then.",
+    ],
+    alternative: context.bestWindow
+      ? `If you travel, use the lower pollution window near ${context.bestWindow.label}.`
+      : "Keep the trip short and away from main roads.",
+    dataUsed: ["Profile", "Transport mode list"],
+    safetyNote: null,
+  };
+}
+
 const INTENT_PATTERNS: Array<{
   name: string;
   pattern: RegExp;
   handler: (context: CopilotContext) => CopilotAnswer;
 }> = [
   { name: "purifier", pattern: /\b(purifier|filter|air cleaner|hepa)\b/, handler: indoorAnswer },
+  { name: "remote-work", pattern: /\b(work from home|wfh|remote work|remote)\b/, handler: remoteWorkAnswer },
+  { name: "commute", pattern: /\b(commute|travel|leave|office|workplace|bus|metro|train|cab|scooter|trip|ride|drive|transport|cycle|compare)\b/, handler: commuteAnswer },
+  // Best time queries take precedence over generic window and family wording.
+  { name: "best-time", pattern: /\b(best time|safest time|lowest pollution|when should i go|when can i go|when to go|better than)\b/, handler: bestTimeAnswer },
   { name: "indoor-windows", pattern: /\b(window|ventilate|open|fresh air|air out)\b/, handler: ventilationAnswer },
-  { name: "commute", pattern: /\b(commute|travel|leave|office|work|bus|metro|train|cab|scooter|trip|ride|drive|transport|cycle|compare)\b/, handler: commuteAnswer },
   { name: "family", pattern: /\b(family|child|kid|school|parent|mother|baby|infant|toddler|older adult|elderly|grandparent)\b/, handler: familyAnswer },
-  // Best time queries - highest priority for general outdoor timing questions
-  { name: "best-time", pattern: /\b(best time|safest time|lowest pollution|when should i go|when can i go|when to go)\b/, handler: bestTimeAnswer },
-  { name: "activity", pattern: /\b(run|jog|exercise|walk|walking|cycle|cycling|gym|cricket|sport|session|workout|play|playing|outside|outdoor)\b/, handler: activityAnswer },
-  { name: "swaps", pattern: /\b(swap|swaps|sustain|carbon|co2|emission|impact|change mode|reduce emission)\b/, handler: swapsAnswer },
+  { name: "activity", pattern: /\b(run|jog|exercise|walk|walking|work\s?out|workout|cycle|cycling|gym|cricket|sport|session|play|playing|outside|outdoor)\b/, handler: activityAnswer },
+  { name: "swaps", pattern: /\b(swap|swaps|sustain|carbon|co2|emission|impact|change mode|reduce emission|change first|what should i change)\b/, handler: swapsAnswer },
 ];
 
 interface IntentMatch {
@@ -39,8 +62,8 @@ interface IntentMatch {
 
 export function matchIntent(normalized: string): IntentMatch {
   const hasChild = /\b(child|kid|kids|son|daughter|baby|toddler|infant)\b/.test(normalized);
-  const hasActivity = /\b(run|jog|exercise|walk|walking|cycl|gym|cricket|sport|session|workout|play|playing|outside|outdoor)\b/.test(normalized);
-  const hasTime = /\b(morning|afternoon|evening|tonight|night)\b/.test(normalized);
+  const hasActivity = /\b(run|jog|exercise|walk|walking|work\s?out|workout|cycle|cycling|gym|cricket|sport|session|play|playing|outside|outdoor)\b/.test(normalized);
+  const hasTime = /\b(morning|afternoon|evening|tonight|night|when|what time|best time)\b/.test(normalized);
 
   // Check for explicit clock time
   const explicitTime = parseExplicitTime(normalized);

@@ -32,7 +32,11 @@ export default function ExposurePage() {
   const [metric, setMetric] = useState<Metric>("pm25");
   const [hour, setHour] = useState<number | null>(null);
 
-  const compareHour = hour ?? Number(profile.commuteTime.slice(0, 2));
+  const savedHour = Number(profile.commuteTime.slice(0, 2));
+  const compareHour = hour ?? savedHour;
+  const hourOptions = HOUR_OPTIONS.includes(savedHour)
+    ? HOUR_OPTIONS
+    : [...HOUR_OPTIONS, savedHour].sort((a, b) => a - b);
 
   const commute = useMemo<CommuteComparison | null>(() => {
     if (!environment) return null;
@@ -55,6 +59,31 @@ export default function ExposurePage() {
     return {
       data: slice.map((point) => ({ time: point.time, value: valueFor(point) })),
       nowIndex: currentIndex === -1 ? 0 : currentIndex,
+    };
+  }, [environment, metric]);
+
+  const metricWindows = useMemo(() => {
+    if (!environment) return { best: null, worst: null };
+    const today = environment.currentTime.slice(0, 10);
+    const points = environment.hourly.filter((point) => point.time.slice(0, 10) === today);
+    const valueFor = (point: (typeof points)[number]) =>
+      metric === "pm25" ? point.pm25 : metric === "pm10" ? point.pm10 : point.aqi;
+    const windows: Array<{ label: string; average: number }> = [];
+    for (let start = 6; start + 2 <= 24; start += 1) {
+      const values = points
+        .filter((point) => point.hour >= start && point.hour < start + 2)
+        .map(valueFor)
+        .filter((value): value is number => value !== null);
+      if (values.length === 0) continue;
+      windows.push({
+        label: `${String(start).padStart(2, "0")}:00 to ${String(start + 2).padStart(2, "0")}:00`,
+        average: Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10,
+      });
+    }
+    if (windows.length === 0) return { best: null, worst: null };
+    return {
+      best: windows.reduce((low, item) => (item.average < low.average ? item : low)),
+      worst: windows.reduce((high, item) => (item.average > high.average ? item : high)),
     };
   }, [environment, metric]);
 
@@ -133,9 +162,9 @@ export default function ExposurePage() {
             />
           </div>
           <p className="mt-4 max-w-2xl text-sm leading-relaxed text-muted-dark">
-            {derived.plan.bestWindow
-              ? `The lowest two hour window is ${derived.plan.bestWindow.label} at ${formatNumber(derived.plan.bestWindow.avgPm25, 0)} ${selected.unit === "index" ? "AQI" : selected.label}. The highest is ${derived.plan.worstWindow?.label ?? "unavailable"} at ${formatNumber(derived.plan.worstWindow?.avgPm25 ?? 0, 0)} ${selected.unit === "index" ? "AQI" : selected.label}. Plan outdoor time in the lower window and keep sessions short in the higher one.`
-              : "A two hour window comparison needs a full day of hourly values."}
+            {metricWindows.best && metricWindows.worst
+              ? `The lowest two hour ${selected.label} window is ${metricWindows.best.label} at ${formatNumber(metricWindows.best.average, 0)} ${selected.unit === "index" ? "AQI" : selected.unit}. The highest is ${metricWindows.worst.label} at ${formatNumber(metricWindows.worst.average, 0)} ${selected.unit === "index" ? "AQI" : selected.unit}. Plan outdoor time in the lower window and keep sessions short in the higher one.`
+              : `A two hour ${selected.label} window comparison needs a full day of hourly values.`}
           </p>
         </div>
       </section>
@@ -154,8 +183,13 @@ export default function ExposurePage() {
               className="min-w-[86px] flex-1 rounded-xl border border-line-dark bg-surface px-3 py-3"
             >
               <p className="tnum text-[11px] text-muted-dark">{point.time.slice(11, 16)}</p>
-              <p className="tnum mt-2 text-lg">{point.pm25 !== null ? formatNumber(point.pm25, 0) : "-"}</p>
-              <p className="text-[10px] text-muted-dark">µg/m³ PM2.5</p>
+              <p className="tnum mt-2 text-lg">{(() => {
+                const value = metric === "pm25" ? point.pm25 : metric === "pm10" ? point.pm10 : point.aqi;
+                return value !== null ? formatNumber(value, 0) : "-";
+              })()}</p>
+              <p className="text-[10px] text-muted-dark">
+                {metric === "pm25" ? "µg/m³ PM2.5" : metric === "pm10" ? "µg/m³ PM10" : "US EPA AQI"}
+              </p>
               <div className="mt-2 flex items-center gap-1.5">
                 <StatusDot
                   color={point.aqi !== null ? categoryColor(categoryFor(point.aqi)) : "var(--sev-unavailable)"}
@@ -178,7 +212,7 @@ export default function ExposurePage() {
             <p className="mt-1 text-xs text-muted-dark">
               Ambient PM2.5 at {String(compareHour).padStart(2, "0")}:00 is{" "}
               <span className="tnum text-ink-light">
-                {formatNumber(commute?.ambientPm25 ?? 0, 0)} µg/m³
+                {commute?.ambientPm25 !== null && commute?.ambientPm25 !== undefined ? `${formatNumber(commute.ambientPm25, 0)} µg/m³` : "unavailable"}
               </span>{" "}
               over {formatNumber(profile.commuteDistanceKm, 1)} km.
             </p>
@@ -193,7 +227,7 @@ export default function ExposurePage() {
               onChange={(event) => setHour(Number(event.target.value))}
               className="h-10 rounded-lg border border-line-dark bg-night px-2 text-xs text-ink-light [color-scheme:dark]"
             >
-              {HOUR_OPTIONS.map((option) => (
+              {hourOptions.map((option) => (
                 <option key={option} value={option}>
                   {String(option).padStart(2, "0")}:00
                 </option>

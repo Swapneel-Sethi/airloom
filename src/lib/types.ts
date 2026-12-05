@@ -233,7 +233,7 @@ export interface CommuteComparison {
   available: boolean;
   distanceKm: number;
   departureHour: number;
-  ambientPm25: number;
+  ambientPm25: number | null;
   options: CommuteOption[];
   note: string;
 }

@@ -33,39 +33,40 @@ export function NumericField({
   onChange,
   className,
 }: NumericFieldProps) {
-  const [text, setText] = useState(String(value));
-  const [dirty, setDirty] = useState(false);
+  // A null draft means the field mirrors the committed prop value. While a
+  // draft exists, external updates cannot fight the text the user is typing.
+  const [draft, setDraft] = useState<string | null>(null);
+  const text = draft ?? String(value);
 
   function handleChange(event: React.ChangeEvent<HTMLInputElement>) {
-    setText(event.target.value);
-    setDirty(true);
+    setDraft(event.target.value);
   }
 
   function commit(next: string) {
     const trimmed = next.trim();
     if (trimmed === "") {
-      // Blank means "no valid value"; do not write invalid state.
+      setDraft(null);
       return;
     }
     const parsed = Number(trimmed);
-    if (!Number.isFinite(parsed)) return;
+    if (!Number.isFinite(parsed)) {
+      setDraft(null);
+      return;
+    }
     const clamped = clamp(parsed, min, max);
+    setDraft(null);
     if (clamped !== value) onChange(clamped);
   }
 
   function handleBlur() {
-    if (!dirty) return;
-    commit(text);
-    setText(String(value));
-    setDirty(false);
+    if (draft === null) return;
+    commit(draft);
   }
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Enter") {
       event.preventDefault();
       commit(text);
-      setText(String(value));
-      setDirty(false);
     }
   }
 
@@ -92,15 +93,12 @@ export function NumericField({
           max={String(max)}
           step={String(step)}
           className={inputClass}
-          placeholder={dirty ? undefined : String(value)}
+          placeholder={draft === null ? undefined : String(value)}
         />
-        {dirty ? (
+        {draft !== null ? (
           <button
             type="button"
-            onClick={() => {
-              setText(String(value));
-              setDirty(false);
-            }}
+            onClick={() => setDraft(null)}
             className="absolute right-2 top-2 text-[10px] text-muted-dark hover:text-ink-light"
             aria-label="Reset"
           >

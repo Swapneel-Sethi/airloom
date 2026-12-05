@@ -7,6 +7,7 @@ import type {
   UserProfile,
 } from "../types";
 import { HOUSEHOLD_OPTIONS, TRANSPORT_OPTIONS } from "../constants";
+import { PLANNING_THRESHOLDS } from "../profile";
 import { formatNumber } from "../format";
 
 export interface CopilotContext {
@@ -44,7 +45,7 @@ export interface CopilotContext {
     actions: string[];
   };
   commute: {
-    ambientPm25: number;
+    ambientPm25: number | null;
     distanceKm: number;
     departureHour: string;
     options: Array<{
@@ -92,7 +93,7 @@ function windowAverage(
   toHour: number,
 ): { label: string; pm25: number; aqi: number } | null {
   const points = hourly.filter(
-    (point) =>
+    (point): point is HourPoint & { pm25: number; aqi: number } =>
       point.time.slice(0, 10) === date &&
       point.hour >= fromHour &&
       point.hour < toHour &&
@@ -101,9 +102,9 @@ function windowAverage(
   );
   if (points.length === 0) return null;
   const avgPm25 =
-    points.reduce((sum, p) => sum + (p.pm25 ?? 0), 0) / points.length;
+    points.reduce((sum, p) => sum + p.pm25, 0) / points.length;
   const avgAqi =
-    points.reduce((sum, p) => sum + (p.aqi ?? 0), 0) / points.length;
+    points.reduce((sum, p) => sum + p.aqi, 0) / points.length;
   return {
     label: `${String(fromHour).padStart(2, "0")}:00 to ${String(toHour).padStart(2, "0")}:00`,
     pm25: Math.round(avgPm25 * 10) / 10,
@@ -142,12 +143,14 @@ export function buildCopilotContext(
           dominant: environment.aqi.dominantLabel,
         }
       : null,
-    pollutants: environment.pollutants.map((item) => ({
-      label: item.label,
-      value: item.value ?? 0,
-      unit: item.unit,
-      timesGuideline: item.multipleOfGuideline,
-    })),
+    pollutants: environment.pollutants
+      .filter((item): item is typeof item & { value: number } => item.value !== null)
+      .map((item) => ({
+        label: item.label,
+        value: item.value,
+        unit: item.unit,
+        timesGuideline: item.multipleOfGuideline,
+      })),
     weather: environment.weather
       ? {
           temperature: environment.weather.temperature,
@@ -224,7 +227,10 @@ export function buildCopilotContext(
       sensitivity: plan.sensitivity,
     },
     // Canonical planning threshold (single source of truth for all providers/validators)
-    planningThreshold: plan.sensitivity === "sensitive" ? 30 : 40,
+    planningThreshold:
+      plan.sensitivity === "sensitive"
+        ? PLANNING_THRESHOLDS.sensitive
+        : PLANNING_THRESHOLDS.standard,
     planningThresholdBasis: plan.sensitivity === "sensitive" ? "sensitive" : "standard",
   };
 }

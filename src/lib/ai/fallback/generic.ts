@@ -12,7 +12,9 @@ export function genericAnswer(context: CopilotContext): CopilotAnswer {
       `Keep outdoor time inside the ${context.bestWindow?.label ?? "lowest"} window.`,
     why: [
       `AQI is ${context.aqi?.value ?? "unavailable"} (${context.aqi?.category ?? "unavailable"}), driven by ${context.aqi?.dominant ?? "PM2.5"}.`,
-      `PM2.5 is ${formatNumber(value ?? 0, 0)} µg/m³.`,
+      value !== null
+        ? `PM2.5 is ${formatNumber(value, 0)} µg/m³.`
+        : "PM2.5 is unavailable for this location right now.",
       context.bestWindow
         ? `The lowest two hour window is ${context.bestWindow.label} at ${formatNumber(context.bestWindow.pm25, 0)} µg/m³.`
         : "No forecast window is available for today.",

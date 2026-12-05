@@ -13,7 +13,7 @@ The assistant tries providers in order:
 
 Fallback reasons (`meta.fallbackReason`): `safety-gate` (acute health question intercepted before any model call), `all-providers-failed` (Nemotron and Gemini both failed or unavailable).
 
-Provider metadata (`meta.provider`): `"nemotron"` | `"gemini"` | `"rules"`. `meta.model` is currently `null` for all providers.
+Provider metadata (`meta.provider`): `"nemotron"` | `"gemini"` | `"rules"`. `meta.model` carries the model used by a model provider and is `null` for rules.
 
 ## System instruction
 
@@ -41,7 +41,7 @@ Model output is parsed (first `{` to last `}`), then validated against `copilotA
 
 `src/lib/ai/fallback.ts` implements `deterministicAnswer`: keyword-routed answers for activity, ventilation, commute, indoor, family, swaps, and a general case. Same `CopilotAnswer` shape as model outputs. Answers cite real computed values (PM2.5, windows, sensitivity threshold, exposure proxy) and never invent data. Safety-trigger detection appends the non-medical boundary line.
 
-The orchestrator (`src/lib/ai/providers/registry.ts`) runs the pipeline: Nemotron → Gemini → deterministic rules → minimal safe fallback. Each provider output is validated (Zod schema + grounding check + contradiction check). On validation failure or error, the next provider is tried. If all providers fail, the deterministic answer is generated and validated; if it also fails validation, a minimal safe answer is returned.
+The orchestrator (`src/lib/ai/providers/registry.ts`) runs the pipeline: Nemotron → Gemini → deterministic rules → minimal safe fallback. Each model output is validated (Zod schema + grounding check + contradiction check). On validation failure or error, the next provider is tried. If all providers fail, the deterministic answer is generated and validated; if it also fails validation, a minimal safe answer is returned.
 
 `meta.fallbackReason` values: `safety-gate` (acute health question handled by deterministic rules before any model call), `all-providers-failed` (Nemotron and Gemini both failed validation or were unavailable).
 

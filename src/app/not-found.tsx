@@ -5,7 +5,10 @@ import { Wordmark } from "@/components/logo";
 
 export default function NotFound() {
   return (
-    <div className="min-h-dvh bg-night text-ink-light flex flex-col items-center justify-center py-20 sm:py-32">
+    <main
+      id="main-content"
+      className="min-h-dvh bg-night text-ink-light flex flex-col items-center justify-center py-20 sm:py-32"
+    >
       <Wordmark tone="dark" />
       <div className="mt-10 text-center">
         <h1 className="text-3xl tracking-[-0.02em] sm:text-5xl">Page not found</h1>
@@ -18,6 +21,6 @@ export default function NotFound() {
           </Link>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

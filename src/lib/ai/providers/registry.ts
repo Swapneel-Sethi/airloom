@@ -2,7 +2,6 @@ import type { CopilotContext } from "../context";
 import type { CopilotAnswer } from "../../types";
 import { NemotronProvider } from "./nemotron";
 import { GeminiProvider } from "./gemini";
-import { DeterministicProvider } from "./deterministic";
 import { validateNumberGrounding } from "../grounding";
 import { validateContradictions } from "../contradiction";
 import { isAcuteHealthScenario } from "../fallback";
@@ -16,6 +15,7 @@ export interface ProviderPipelineOptions {
 export interface ProviderPipelineResult {
   answer: CopilotAnswer;
   provider: string;
+  model: string | null;
   fallbackReason: string | null;
   grounded: boolean;
   validated: boolean;
@@ -44,10 +44,6 @@ export class ProviderRegistry {
       name: "gemini",
       provider: new GeminiProvider(process.env.GEMINI_API_KEY),
     });
-    this.providers.push({
-      name: "deterministic",
-      provider: new DeterministicProvider(),
-    });
   }
 
   async generate(options: ProviderPipelineOptions): Promise<ProviderPipelineResult> {
@@ -58,6 +54,7 @@ export class ProviderRegistry {
       return {
         answer: deterministicAnswer,
         provider: "rules",
+        model: null,
         fallbackReason: "safety-gate",
         grounded: true,
         validated: true,
@@ -70,7 +67,10 @@ export class ProviderRegistry {
       ? { ...context, requestedTime: explicitTime }
       : context;
 
+    // AI providers only. The deterministic rules provider is the fallback,
+    // never a silent third attempt that reports itself as a normal answer.
     for (const entry of this.providers) {
+      if (!entry.provider.isAvailable()) continue;
       try {
         const result = await entry.provider.generate(question, enhancedContext);
         const validation = await this.validateResult(result.answer, enhancedContext);
@@ -79,6 +79,7 @@ export class ProviderRegistry {
           return {
             answer: result.answer,
             provider: result.meta.provider,
+            model: result.meta.model,
             fallbackReason: null,
             grounded: validation.valid,
             validated: validation.valid,
@@ -93,11 +94,12 @@ export class ProviderRegistry {
       }
     }
 
-    // All providers failed - generate validated deterministic fallback
+    // All AI providers failed or were unavailable.
     const fallbackAnswer = await this.generateValidatedDeterministic(question, enhancedContext);
     return {
       answer: fallbackAnswer,
       provider: "rules",
+      model: null,
       fallbackReason: "all-providers-failed",
       grounded: true,
       validated: true,

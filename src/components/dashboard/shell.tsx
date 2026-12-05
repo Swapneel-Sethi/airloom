@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Activity,
   ArrowLeftRight,
@@ -62,7 +62,9 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const firstItemRef = useRef<HTMLButtonElement>(null);
+  const closeDialog = useCallback(() => setDialogOpen(false), []);
 
   useEffect(() => {
     if (hydrated && !activeId) router.replace("/profiles");
@@ -77,7 +79,10 @@ export function DashboardShell({ children }: { children: ReactNode }) {
       }
     }
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setMenuOpen(false);
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
     }
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("touchstart", onPointerDown);
@@ -111,6 +116,24 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     setMenuOpen(false);
     logout();
     router.push("/profiles");
+  }
+
+  function handleMenuKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    const items = Array.from(
+      menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
+    );
+    if (items.length === 0) return;
+    const index =
+      document.activeElement instanceof HTMLElement
+        ? items.indexOf(document.activeElement)
+        : -1;
+    let next = 0;
+    if (event.key === "ArrowDown") next = index < 0 ? 0 : (index + 1) % items.length;
+    else if (event.key === "ArrowUp") next = index <= 0 ? items.length - 1 : index - 1;
+    else if (event.key === "End") next = items.length - 1;
+    event.preventDefault();
+    items[next]?.focus();
   }
 
   return (
@@ -164,6 +187,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 
             <div className="relative" ref={menuRef}>
               <button
+                ref={menuButtonRef}
                 type="button"
                 onClick={() => setMenuOpen((open) => !open)}
                 aria-haspopup="menu"
@@ -182,6 +206,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
                 <div
                   role="menu"
                   aria-label="Profiles"
+                  onKeyDown={handleMenuKeyDown}
                   className="absolute right-0 top-full z-50 mt-2 w-[min(18rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-line-dark bg-surface text-ink-light shadow-2xl shadow-black/50"
                 >
                   <div className="border-b border-line-dark px-3 py-2.5">
@@ -252,7 +277,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
               aria-current={pathname === "/dashboard/settings" ? "page" : undefined}
               className="inline-flex size-11 items-center justify-center rounded-lg text-muted-dark hover:bg-white/5 hover:text-ink-light"
             >
-              <Settings size={17} />
+              <Settings size={17} aria-hidden="true" />
             </Link>
           </div>
         </div>
@@ -292,7 +317,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
         </div>
       </nav>
 
-      <LocationDialog open={dialogOpen} onClose={() => setDialogOpen(false)} />
+      <LocationDialog open={dialogOpen} onClose={closeDialog} />
     </div>
   );
 }

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { formatNumber } from "@/lib/format";
-import { locationLabel } from "@/lib/profile";
+import { locationLabel, planningThreshold } from "@/lib/profile";
 import { useEnvironment, useProfile } from "@/components/providers";
 import { useDerived } from "@/components/dashboard/use-derived";
 import { PageHeader, Provenance } from "@/components/dashboard/blocks";
@@ -30,7 +30,9 @@ export default function IndoorPage() {
   }
 
   const { indoor } = derived;
-  const maxValue = Math.max(indoor.outdoorPm25 ?? 1, ...indoor.rooms.map((room) => room.pm25), 1);
+  const outdoor = indoor.outdoorPm25;
+  const estimated = indoor.estimatedPm25;
+  const maxValue = Math.max(outdoor ?? 1, ...indoor.rooms.map((room) => room.pm25), 1);
 
   return (
     <div className="space-y-10">
@@ -38,7 +40,7 @@ export default function IndoorPage() {
         <Provenance environment={environment} />
       </PageHeader>
 
-      {!indoor.available ? (
+      {!indoor.available || outdoor === null || estimated === null ? (
         <EmptyState
           title="Indoor estimate needs a PM2.5 value"
           body="The provider did not return PM2.5 for this location, so Airloom will not estimate indoor air. Retry from the overview."
@@ -57,14 +59,14 @@ export default function IndoorPage() {
                 <div>
                   <p className="text-[11px] text-muted-dark">Outdoor PM2.5</p>
                   <p className="tnum mt-1 text-4xl tracking-[-0.03em] sm:text-5xl">
-                    {formatNumber(indoor.outdoorPm25 ?? 0, 0)}
+                    {formatNumber(outdoor, 0)}
                     <span className="ml-1 text-sm text-muted-dark">µg/m³</span>
                   </p>
                 </div>
                 <div className="pb-1">
                   <p className="text-[11px] text-muted-dark">Estimated occupied room</p>
                   <p className="tnum mt-1 text-4xl tracking-[-0.03em] sm:text-5xl">
-                    {formatNumber(indoor.estimatedPm25 ?? 0, 0)}
+                    {formatNumber(estimated, 0)}
                     <span className="ml-1 text-sm text-muted-dark">µg/m³</span>
                   </p>
                 </div>
@@ -73,12 +75,12 @@ export default function IndoorPage() {
                 <div className="flex h-2 w-full overflow-hidden rounded-full bg-surface-2">
                   <div
                     className="h-full bg-[#3a3a3a]"
-                    style={{ width: `${Math.round(((indoor.estimatedPm25 ?? 0) / maxValue) * 100)}%` }}
+                    style={{ width: `${Math.round((estimated / maxValue) * 100)}%` }}
                   />
                   <div
                     className="h-full"
                     style={{
-                      width: `${Math.round((((indoor.outdoorPm25 ?? 0) - (indoor.estimatedPm25 ?? 0)) / maxValue) * 100)}%`,
+                      width: `${Math.round(((outdoor - estimated) / maxValue) * 100)}%`,
                       backgroundColor: "var(--sev-elevated)",
                       opacity: 0.55,
                     }}
@@ -109,8 +111,8 @@ export default function IndoorPage() {
               </p>
               <p className="mt-2 text-xs leading-relaxed text-muted-dark">
                 {indoor.ventilationWindow
-                  ? `The two hour average in that window is ${formatNumber(indoor.ventilationWindow.avgPm25, 0)} µg/m³, below the 30 µg/m³ threshold Airloom uses for ventilation.`
-                  : `No two hour window today falls below 30 µg/m³. Ventilation would bring more particles in than it removes.`}
+                  ? `The two hour average in that window is ${formatNumber(indoor.ventilationWindow.avgPm25, 0)} µg/m³, below the ${planningThreshold(profile)} µg/m³ threshold Airloom uses for ventilation.`
+                  : `No two hour window today falls below ${planningThreshold(profile)} µg/m³. Ventilation would bring more particles in than it removes.`}
               </p>
               <p className="mt-4 border-t border-line-dark pt-3 text-[11px] text-muted-dark">
                 Infiltration factor for your setup:{" "}

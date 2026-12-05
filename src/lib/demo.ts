@@ -164,27 +164,33 @@ export function buildDemoEnvironment(cityKey: string): Environment {
   const currentPoint =
     hourly.find((point) => point.time === `${today}T${String(currentHour).padStart(2, "0")}:00`) ??
     hourly[24];
-  const pm25 = currentPoint.pm25 ?? 0;
-  const pm10 = currentPoint.pm10 ?? 0;
+  const pm25 = currentPoint.pm25;
+  const pm10 = currentPoint.pm10;
+  if (pm25 === null || pm10 === null) {
+    throw new Error("Demo seed is missing PM2.5 or PM10 for the current hour.");
+  }
   const aqi = computeAqi(pm25, pm10);
   const todayPoints = pointsForDay(hourly, today);
   const yesterdayPoints = pointsForDay(hourly, yesterday);
 
-  const todayValues = todayPoints
-    .map((point) => point.aqi)
-    .filter((value): value is number => value !== null);
+  const todayValid = todayPoints.filter(
+    (point): point is HourPoint & { aqi: number } => point.aqi !== null,
+  );
+  const todayValues = todayValid.map((point) => point.aqi);
   const yesterdayValues = yesterdayPoints
     .map((point) => point.aqi)
     .filter((value): value is number => value !== null);
 
-  const peakPoint = todayPoints.reduce(
-    (best, point) => ((point.aqi ?? 0) > (best.aqi ?? 0) ? point : best),
-    todayPoints[0],
+  const peakPoint = todayValid.reduce(
+    (best, point) => (point.aqi > best.aqi ? point : best),
+    todayValid[0],
   );
-  const lowPoint = todayPoints.reduce(
-    (best, point) => ((point.aqi ?? 999) < (best.aqi ?? 999) ? point : best),
-    todayPoints[0],
+  const lowPoint = todayValid.reduce(
+    (best, point) => (point.aqi < best.aqi ? point : best),
+    todayValid[0],
   );
+  const bestWindow = findBestWindow(hourly, today);
+  const worstWindow = findWorstWindow(hourly, today);
 
   return {
     location: city.location,
@@ -209,27 +215,20 @@ export function buildDemoEnvironment(cityKey: string): Environment {
       weatherLabel: key === "bengaluru" ? "Clear" : "Haze",
     },
     hourly,
-    today: {
-      avgAqi: Math.round(todayValues.reduce((a, b) => a + b, 0) / Math.max(1, todayValues.length)),
-      peakAqi: peakPoint.aqi ?? 0,
-      peakHour: peakPoint.hour,
-      lowAqi: lowPoint.aqi ?? 0,
-      lowHour: lowPoint.hour,
-      bestWindow: findBestWindow(hourly, today) ?? {
-        startHour: 14,
-        endHour: 16,
-        label: "14:00 to 16:00",
-        avgPm25: 0,
-        avgAqi: 0,
-      },
-      worstWindow: findWorstWindow(hourly, today) ?? {
-        startHour: 7,
-        endHour: 9,
-        label: "07:00 to 09:00",
-        avgPm25: 0,
-        avgAqi: 0,
-      },
-    },
+    today:
+      todayValid.length > 0 && bestWindow && worstWindow
+        ? {
+            avgAqi: Math.round(
+              todayValues.reduce((a, b) => a + b, 0) / todayValues.length,
+            ),
+            peakAqi: peakPoint.aqi,
+            peakHour: peakPoint.hour,
+            lowAqi: lowPoint.aqi,
+            lowHour: lowPoint.hour,
+            bestWindow,
+            worstWindow,
+          }
+        : null,
     yesterdayAvgAqi:
       yesterdayValues.length > 0
         ? Math.round(

@@ -79,3 +79,17 @@ test("indoor and plan use same household threshold", () => {
   assert.equal(planSensitive.sensitivity, "sensitive");
   assert.equal(planStandard.sensitivity, "standard");
 });
+
+test("a missing PM2.5 forecast is unavailable, not zero exposure", () => {
+  const noPm25 = {
+    ...delhi,
+    hourly: delhi.hourly.map((point) => ({ ...point, pm25: null, aqi: null })),
+  };
+
+  const plan = buildPlan(noPm25, DEFAULT_PROFILE);
+
+  assert.equal(plan.bestWindow, null);
+  assert.equal(plan.worstWindow, null);
+  assert.equal(plan.outdoorExposureProxy, null);
+  assert.equal(plan.baselineExposureProxy, null);
+});

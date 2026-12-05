@@ -11,6 +11,17 @@ import type {
   WorkspaceKind,
 } from "./types";
 
+export const PLANNING_THRESHOLDS = {
+  standard: 40,
+  sensitive: 30,
+} as const;
+
+export function planningThreshold(profile: Pick<UserProfile, "household">): number {
+  return hasSensitivity(profile)
+    ? PLANNING_THRESHOLDS.sensitive
+    : PLANNING_THRESHOLDS.standard;
+}
+
 export const DEFAULT_PROFILE: UserProfile = {
   location: DEMO_CITIES[DEFAULT_DEMO_CITY].location,
   household: ["adult", "child", "older-adult"],
@@ -43,32 +54,40 @@ export function freshOnboardingProfile(): UserProfile {
   };
 }
 
+const clockTimeSchema = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a 24 hour time between 00:00 and 23:59");
+
 const locationSchema = z.object({
-  name: z.string().min(1),
-  admin1: z.string().optional(),
-  country: z.string().min(1),
+  name: z.string().min(1).max(120),
+  admin1: z.string().max(120).optional(),
+  country: z.string().min(1).max(120),
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
-  timezone: z.string().min(1),
+  timezone: z.string().min(1).max(64),
 });
 
 export const profileSchema = z.object({
   location: locationSchema.nullable(),
-  household: z.array(
-    z.enum(["adult", "child", "older-adult", "respiratory", "outdoor-worker", "commuter", "wfh"]),
-  ),
-  transport: z.array(
-    z.enum(["walk", "cycle", "transit", "two-wheeler", "car", "remote"]),
-  ),
-  ventilation: z.array(z.enum(["purifier", "natural", "mechanical", "shared"])),
+  household: z
+    .array(
+      z.enum(["adult", "child", "older-adult", "respiratory", "outdoor-worker", "commuter", "wfh"]),
+    )
+    .max(7),
+  transport: z
+    .array(z.enum(["walk", "cycle", "transit", "two-wheeler", "car", "remote"]))
+    .max(6),
+  ventilation: z
+    .array(z.enum(["purifier", "natural", "mechanical", "shared"]))
+    .max(4),
   cooking: z.enum(["rarely", "sometimes", "daily"]),
   workspace: z.enum(["home", "office", "outdoors", "mixed"]),
-  commuteTime: z.string().regex(/^\d{2}:\d{2}$/),
+  commuteTime: clockTimeSchema,
   commuteDistanceKm: z.number().min(0.5).max(80),
   activity: z.enum(["run", "walk", "cycle", "cricket", "none"]),
-  activityTime: z.string().regex(/^\d{2}:\d{2}$/),
+  activityTime: clockTimeSchema,
   dataMode: z.enum(["auto", "demo"]),
-  demoCity: z.string().min(1),
+  demoCity: z.string().min(1).max(40),
   onboarded: z.boolean(),
 });
 
@@ -115,7 +134,7 @@ export function repairProfile(record: Record<string, unknown>): UserProfile | nu
     ["home", "office", "outdoors", "mixed"],
     "mixed",
   ) as WorkspaceKind;
-  const commuteTime = readTime(record.commuteTime ?? DEFAULT_PROFILE.commuteTime);
+  const commuteTime = readTime(record.commuteTime, DEFAULT_PROFILE.commuteTime);
   const commuteDistanceKm = readNumber(
     record.commuteDistanceKm,
     DEFAULT_PROFILE.commuteDistanceKm,
@@ -127,9 +146,9 @@ export function repairProfile(record: Record<string, unknown>): UserProfile | nu
     ["run", "walk", "cycle", "cricket", "none"],
     DEFAULT_PROFILE.activity,
   ) as ActivityKind;
-  const activityTime = readTime(record.activityTime ?? DEFAULT_PROFILE.activityTime);
+  const activityTime = readTime(record.activityTime, DEFAULT_PROFILE.activityTime);
   const dataMode = readEnum(record.dataMode, ["auto", "demo"], "auto") as "auto" | "demo";
-  const demoCity = readString(record.demoCity, DEFAULT_PROFILE.demoCity) as string;
+  const demoCity = (readString(record.demoCity, DEFAULT_PROFILE.demoCity) as string).slice(0, 40) || DEFAULT_PROFILE.demoCity;
   const onboarded = readBoolean(record.onboarded, DEFAULT_PROFILE.onboarded);
 
   return {
@@ -180,9 +199,12 @@ function readStringArray(
   allowed: string[],
 ): string[] {
   if (!Array.isArray(value)) return [];
-  return value.filter(
-    (item): item is string => typeof item === "string" && allowed.includes(item),
-  );
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (seen.size >= allowed.length) break;
+    if (typeof item === "string" && allowed.includes(item)) seen.add(item);
+  }
+  return [...seen];
 }
 
 function readEnum(
@@ -198,18 +220,15 @@ function readString(
   value: unknown,
   fallback: string | null | undefined,
 ): string | null | undefined {
-  if (typeof value === "string" && value.length > 0) return value;
+  if (typeof value === "string" && value.length > 0 && value.length <= 120) return value;
   return fallback;
 }
 
-function readTime(value: unknown): string {
-  if (
-    typeof value === "string" &&
-    /^\d{2}:\d{2}$/.test(value)
-  ) {
+function readTime(value: unknown, fallback: string): string {
+  if (typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)) {
     return value;
   }
-  return DEFAULT_PROFILE.commuteTime;
+  return fallback;
 }
 
 function readNumber(
@@ -239,7 +258,9 @@ export function parseStoredProfileStrict(raw: string | null): UserProfile | null
   }
 }
 
-export function hasSensitivity(profile: UserProfile): boolean {
+export function hasSensitivity(
+  profile: Pick<UserProfile, "household">,
+): boolean {
   return profile.household.some((tag) =>
     ["child", "older-adult", "respiratory"].includes(tag),
   );

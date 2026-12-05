@@ -9,21 +9,21 @@
 
 ## Unit tests
 
-Canonical suite: `tests/**/*.test.ts` — **82 tests across 17 files, 0 failures**. `npm test` runs only this suite. The former monolithic `scripts/selfcheck.test.ts` has been retired; its unique profile-store tests were migrated into `tests/profiles.test.ts`.
+Canonical suite: `tests/**/*.test.ts` — **91 tests across 17 files, 0 failures**. `npm test` runs only this suite. The former monolithic `scripts/selfcheck.test.ts` has been retired; its unique profile-store tests were migrated into `tests/profiles.test.ts`.
 
 | File | Tests | Focus |
 | --- | ---: | --- |
 | `tests/aq.test.ts` | 5 | EPA PM2.5 breakpoints, null/dominant pollutant handling, category boundaries, breakpoint edges, `categoryFor` |
-| `tests/plan.test.ts` | 6 | Determinism, block contract, sensitive vs standard thresholds, no past windows, best/worst source of truth, shared household threshold |
+| `tests/plan.test.ts` | 7 | Determinism, block contract, sensitive vs standard thresholds, no past windows, best/worst source of truth, shared household threshold, missing-data nulls |
 | `tests/exposure.test.ts` | 1 | Exposure proxy formula and zero-baseline guard |
 | `tests/indoor.test.ts` | 1 | Purifier scenario lowers indoor PM2.5 below outdoor |
-| `tests/commute.test.ts` | 5 | Exposure ordering, CO2 ordering, no invented modes, lower-emission recommendation, remote-work distance |
+| `tests/commute.test.ts` | 6 | Exposure ordering, CO2 ordering, no invented modes, lower-emission recommendation, remote-work zeroes, missing PM2.5 |
 | `tests/swaps.test.ts` | 2 | Swap contract and rejection of non-positive savings |
-| `tests/demo.test.ts` | 3 | Complete demo environment, honest provenance, demo-city consistency |
-| `tests/profiles.test.ts` | 27 | Profile defaults and repair, demo profile, legacy migration, multi-profile CRUD, active-id rules, deletion behavior, store dedupe |
+| `tests/demo.test.ts` | 4 | Complete demo environment, honest provenance, demo-city consistency, freshness |
+| `tests/profiles.test.ts` | 31 | Profile defaults and repair, demo profile, legacy migration, multi-profile CRUD, active-id rules, deletion behavior, store dedupe, time validation, storage bounds |
 | `tests/ai-providers.test.ts` | 7 | Nemotron/Gemini availability, deterministic availability, registry order, safety gate before model calls |
-| `tests/grounding.test.ts` | 4 | Unsupported-number rejection, verified-context acceptance, decimals, time ranges |
-| `tests/contradiction.test.ts` | 3 | Contradictory ranges, consistent answers, unsupported time recommendations |
+| `tests/grounding.test.ts` | 5 | Unsupported-number rejection, verified-context acceptance, decimals, time ranges, derived percentages |
+| `tests/contradiction.test.ts` | 4 | Contradictory ranges, consistent answers, unsupported time recommendations, threshold/equipment/transport semantics |
 | `tests/fallback.test.ts` | 2 | Model-free rule engine output, acute-scenario detection |
 | `tests/safety.test.ts` | 3 | Safety gate across acute phrases, non-acute pass-through, no outdoor windows in safety responses |
 | `tests/api.test.ts` | 4 | Copilot schema rejection, required fields, empty `why`/`whatToDo`, empty `dataUsed` default |

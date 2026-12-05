@@ -195,7 +195,9 @@ export function WindowSummary({ plan }: { plan: DailyPlan }) {
       <div className="sm:border-l sm:border-line-dark sm:pl-4">
         <p className="text-[11px] uppercase tracking-[0.12em] text-muted-dark">Planned exposure proxy</p>
         <p className="tnum mt-1.5 text-lg">
-          {formatNumber(plan.outdoorExposureProxy ?? 0, 0)}{" "}
+          {plan.outdoorExposureProxy === null
+            ? "Unavailable"
+            : formatNumber(plan.outdoorExposureProxy, 0)}{" "}
           <span className="text-xs text-muted-dark">µg/m³·h</span>
         </p>
         <p className="mt-0.5 text-[12px] text-muted-dark">

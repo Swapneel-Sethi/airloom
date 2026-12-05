@@ -57,7 +57,7 @@ export async function runCopilot(
     answer: result.answer,
     meta: {
       provider: result.provider as "gemini" | "rules" | "nemotron",
-      model: null,
+      model: result.model,
       fallbackReason: result.fallbackReason,
       promptVersion: PROMPT_VERSION,
       latencyMs: Date.now() - startedAt,

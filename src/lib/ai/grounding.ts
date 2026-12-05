@@ -12,8 +12,13 @@ function extractContextNumbers(context: CopilotContext): Set<string> {
   const addNumber = (num: number | null | undefined) => {
     if (num === null || num === undefined || !Number.isFinite(num)) return;
     numbers.add(num.toString());
-    numbers.add(Math.round(num).toString());
     numbers.add(num.toFixed(1));
+    // Add the rounded integer only for values at or above 1, so small
+    // measurements (e.g. 0.25 co2, 0.5 guideline ratio) do not fabricate
+    // spurious "0" or "1" claims. Actual zero is captured by num.toString().
+    if (Math.abs(num) >= 1) {
+      numbers.add(Math.round(num).toString());
+    }
   };
 
   // Direct field access for named facts
@@ -161,11 +166,36 @@ function maskTimeExpressions(text: string): string {
  * Does NOT split 2.5 into 2 and 5.
  * Avoids the JavaScript regex bug where /-?\d+(?:\.\d+)?/g matches both "2.5" and "2".
  */
-function extractNumbers(text: string): string[] {
-  // Use explicit alternation: decimal OR integer (not optional group)
-  // This avoids the g-flag backtracking bug
-  const matches = text.match(/-?(?:\d+\.\d+|\d+)/g);
-  return matches || [];
+function extractNumbers(text: string): Array<{ match: string; value: number; percent: boolean }> {
+  const claims: Array<{ match: string; value: number; percent: boolean }> = [];
+  const pattern = /-?(?:\d+\.\d+|\d+)(\s*%)?/g;
+  for (const found of text.matchAll(pattern)) {
+    const value = Number(found[0].replace("%", "").trim());
+    if (!Number.isFinite(value)) continue;
+    claims.push({ match: found[0].replace(/\s*%$/, "").trim(), value, percent: Boolean(found[1]) });
+  }
+  return claims;
+}
+
+function canDerivePercent(value: number, contextNumbers: Set<string>): boolean {
+  const values = [...contextNumbers]
+    .map((item) => Number(item))
+    .filter((item) => Number.isFinite(item));
+  if (values.length === 0) return false;
+  for (const a of values) {
+    for (const b of values) {
+      if (b === 0) continue;
+      const candidates = [
+        Math.round((a / b) * 100),
+        Math.round(((a - b) / Math.abs(b)) * 100),
+        Math.round((Math.abs(a - b) / Math.abs(b)) * 100),
+      ];
+      if (candidates.some((candidate) => Math.abs(candidate - value) <= 1)) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 function answerText(answer: CopilotAnswer): string {
@@ -205,25 +235,27 @@ function validateClaims(
   if (answerNumMatches.length === 0) return { valid: true, errors: [] };
 
   const errors: string[] = [];
-  for (const match of answerNumMatches) {
-    const num = Number(match);
+  for (const claim of answerNumMatches) {
+    const num = claim.value;
     if (!Number.isFinite(num)) continue;
 
-    // Skip common neutral numbers
-    if (num === 0 || num === 1) continue;
-
-    // Skip percentage values (they're derived, not direct context values)
-    // Check original text for % suffix
-    const hasPercentSuffix = text.includes(match + "%");
-    if (hasPercentSuffix) continue;
-
     // Check against named facts (primary validation)
-    const isInContext = contextNumbers.has(match) || contextNumbers.has(num.toString());
-    const isTime = contextTimes.has(match);
+    // Zero and one are legitimate measurements (e.g., zero exposure for remote
+    // commute) and must be grounded like any other number.
+    const isInContext = contextNumbers.has(claim.match) || contextNumbers.has(num.toString());
+    const isTime = contextTimes.has(claim.match);
 
-    if (!isInContext && !isTime) {
-      errors.push(`Number "${match}" not found in verified context`);
-    }
+    if (isInContext || isTime) continue;
+
+    // Percentages are allowed only when they can be recomputed from two
+    // verified context values. A percent sign is not an exemption.
+    if (claim.percent && canDerivePercent(num, contextNumbers)) continue;
+
+    errors.push(
+      claim.percent
+        ? `Percentage "${claim.match}%" cannot be recomputed from verified context`
+        : `Number "${claim.match}" not found in verified context`,
+    );
   }
 
   return { valid: errors.length === 0, errors };

@@ -20,6 +20,28 @@ export function bestTimeAnswer(context: CopilotContext): CopilotAnswer {
   // Use canonical planning threshold from context
   const { value: threshold } = getThreshold(context);
   const recommended = value > threshold && best.pm25 < value * 0.85;
+  const alternatives = [
+    context.morningWindow,
+    context.afternoonWindow,
+    context.eveningWindow,
+    context.tonightWindow,
+  ]
+    .filter((window): window is NonNullable<typeof window> => Boolean(window))
+    .filter((window) => window.label !== best.label)
+    .sort((a, b) => a.pm25 - b.pm25);
+  const bestMatch = best.label.match(/(\d{2}):\d{2}\s+to\s+(\d{2}):\d{2}/);
+  const bestStart = bestMatch ? Number(bestMatch[1]) : null;
+  const bestEnd = bestMatch ? Number(bestMatch[2]) : null;
+  const nonOverlapping = alternatives.filter((window) => {
+    if (bestStart === null || bestEnd === null) return false;
+    const match = window.label.match(/(\d{2}):\d{2}\s+to\s+(\d{2}):\d{2}/);
+    if (!match) return false;
+    const start = Number(match[1]);
+    const end = Number(match[2]);
+    return end <= bestStart || start >= bestEnd;
+  });
+  const nextBest = (nonOverlapping.length > 0 ? nonOverlapping : alternatives)[0] ?? null;
+
   return {
     recommendation: recommended
       ? `The best verified time to go outside is ${best.label}.`
@@ -35,7 +57,9 @@ export function bestTimeAnswer(context: CopilotContext): CopilotAnswer {
         : `Current conditions are acceptable; ${best.label} remains the optimal window.`,
       "Keep sessions short and choose routes away from main roads.",
     ],
-    alternative: `If ${best.label} doesn't work, the next best window is ${context.morningWindow?.label ?? context.afternoonWindow?.label ?? "unavailable"}.`,
+    alternative: nextBest
+      ? `If ${best.label} does not work, the next lowest verified window is ${nextBest.label} at ${formatNumber(nextBest.pm25, 0)} µg/m³.`
+      : "No other verified window is available today.",
     dataUsed: [...baseDataUsed(context), "Household sensitivity", "Hourly PM2.5 forecast"],
     safetyNote: null,
   };

@@ -20,7 +20,9 @@ export function commuteAnswer(context: CopilotContext): CopilotAnswer {
   return {
     recommendation: `Take ${recommended.mode.toLowerCase()} for the ${String(context.commute.departureHour)} trip.`,
     why: [
-      `Ambient PM2.5 at that hour is ${formatNumber(context.commute.ambientPm25, 0)} µg/m³.`,
+      context.commute.ambientPm25 !== null
+        ? `Ambient PM2.5 at that hour is ${formatNumber(context.commute.ambientPm25, 0)} µg/m³.`
+        : "PM2.5 is unavailable at that hour, so the exposure proxy is indicative only.",
       `${recommended.mode} estimates ${formatNumber(recommended.exposureProxy, 0)} µg/m³·h over ${recommended.minutes} minutes for ${formatNumber(context.commute.distanceKm, 1)} km.`,
       `Estimated emissions for this trip are ${formatNumber(recommended.co2Kg, 2)} kg CO2.`,
     ],
