@@ -17,10 +17,11 @@ export function compareCommute(
   environment: Environment,
   profile: UserProfile,
   hour: number,
+  date?: string,
 ): CommuteComparison {
-  const date = dateOf(environment.currentTime);
+  const targetDate = date ?? dateOf(environment.currentTime);
   const ambient =
-    pm25AtHour(environment.hourly, date, hour) ??
+    pm25AtHour(environment.hourly, targetDate, hour) ??
     environment.pollutants.find((item) => item.key === "pm25")?.value ??
     null;
 

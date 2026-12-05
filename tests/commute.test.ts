@@ -93,3 +93,56 @@ test("missing PM2.5 is reported as unavailable, not as zero exposure", () => {
   assert.deepEqual(result.options, []);
   assert.ok(result.note.includes("unavailable"));
 });
+
+test("commute today uses today's PM2.5", () => {
+  const today = delhi.currentTime.slice(0, 10);
+  const result = compareCommute(delhi, DEFAULT_PROFILE, 8, today);
+  const expectedPm25 = delhi.hourly.find(
+    (p) => p.time === `${today}T08:00`
+  )?.pm25;
+  assert.equal(result.ambientPm25, expectedPm25 ?? null);
+});
+
+test("commute tomorrow uses tomorrow's PM2.5", () => {
+  const today = delhi.currentTime.slice(0, 10);
+  const tomorrow = new Date(`${today}T00:00:00Z`);
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+  const tomorrowIso = tomorrow.toISOString().slice(0, 10);
+  const result = compareCommute(delhi, DEFAULT_PROFILE, 8, tomorrowIso);
+  const expectedPm25 = delhi.hourly.find(
+    (p) => p.time === `${tomorrowIso}T08:00`
+  )?.pm25;
+  assert.equal(result.ambientPm25, expectedPm25 ?? null);
+});
+
+test("tomorrow commute does not read today's pollutant value", () => {
+  const today = delhi.currentTime.slice(0, 10);
+  const tomorrow = new Date(`${today}T00:00:00Z`);
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+  const tomorrowIso = tomorrow.toISOString().slice(0, 10);
+  const todayPm25 = delhi.hourly.find((p) => p.time === `${today}T08:00`)?.pm25;
+  const tomorrowPm25 = delhi.hourly.find(
+    (p) => p.time === `${tomorrowIso}T08:00`
+  )?.pm25;
+  assert.ok(todayPm25 !== tomorrowPm25, "today and tomorrow PM2.5 should differ");
+  const result = compareCommute(delhi, DEFAULT_PROFILE, 8, tomorrowIso);
+  assert.equal(result.ambientPm25, tomorrowPm25 ?? null);
+  assert.notEqual(result.ambientPm25, todayPm25);
+});
+
+test("remote commute tomorrow remains zero exposure and zero emissions", () => {
+  const today = delhi.currentTime.slice(0, 10);
+  const tomorrow = new Date(`${today}T00:00:00Z`);
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+  const tomorrowIso = tomorrow.toISOString().slice(0, 10);
+  const profileRemote = {
+    ...freshOnboardingProfile(),
+    transport: ["remote"] as import("../src/lib/types").TransportMode[],
+    commuteDistanceKm: 7,
+  };
+  const result = compareCommute(delhi, profileRemote, 8, tomorrowIso);
+  const remote = result.options.find((o) => o.mode === "remote")!;
+  assert.equal(remote.durationMin, 0);
+  assert.equal(remote.exposureProxy, 0);
+  assert.equal(remote.co2Kg, 0);
+});

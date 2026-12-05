@@ -13,11 +13,12 @@ function extractContextNumbers(context: CopilotContext): Set<string> {
     if (num === null || num === undefined || !Number.isFinite(num)) return;
     numbers.add(num.toString());
     numbers.add(num.toFixed(1));
-    // Add the rounded integer only for values at or above 1, so small
-    // measurements (e.g. 0.25 co2, 0.5 guideline ratio) do not fabricate
-    // spurious "0" or "1" claims. Actual zero is captured by num.toString().
-    if (Math.abs(num) >= 1) {
-      numbers.add(Math.round(num).toString());
+    // Add the rounded integer only when the number is already an integer
+    // (within a small epsilon), so non-integer values like 1.1 or 0.5
+    // do not fabricate spurious "1" or "0" claims.
+    const rounded = Math.round(num);
+    if (Math.abs(num - rounded) < 1e-9) {
+      numbers.add(rounded.toString());
     }
   };
 

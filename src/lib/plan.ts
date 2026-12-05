@@ -133,7 +133,8 @@ export function buildPlan(
     activityPm > caution &&
     activityBest.avgPm25 < activityPm * 0.85;
 
-  const commuteComparison = compareCommute(environment, profile, commuteHour);
+  const commuteDate = resolveDate(commuteHour, commuteHour + 1, currentHour, today);
+  const commuteComparison = compareCommute(environment, profile, commuteHour, commuteDate);
   const recommendedCommute = commuteComparison.options.find(
     (option) => option.recommended,
   );
@@ -216,6 +217,21 @@ export function buildPlan(
           ...base.basis,
           "Transport mode factors and emission factors from the planning table",
         ],
+      };
+    }
+
+    if (block.key === "commute" && !recommendedCommute) {
+      return {
+        ...base,
+        category: "transport",
+        action: "Add transport modes to see commute options",
+        reason: "No travel modes are selected in your profile. Add at least one way you travel to compare exposure and emissions.",
+        why: [
+          "Open Settings and select the modes you can realistically use.",
+          "Airloom will then compare exposure, time, and emissions for each mode.",
+        ],
+        impact: null,
+        basis: [...base.basis, "Profile transport selection"],
       };
     }
 

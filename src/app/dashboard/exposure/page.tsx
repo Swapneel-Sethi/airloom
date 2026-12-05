@@ -7,6 +7,7 @@ import { categoryColor, categoryFor } from "@/lib/aqi";
 import { compareCommute } from "@/lib/commute";
 import { formatNumber } from "@/lib/format";
 import { locationLabel } from "@/lib/profile";
+import { resolveDate } from "@/lib/plan/helpers";
 import type { CommuteComparison } from "@/lib/types";
 import { useEnvironment, useProfile } from "@/components/providers";
 import { useDerived } from "@/components/dashboard/use-derived";
@@ -40,7 +41,10 @@ export default function ExposurePage() {
 
   const commute = useMemo<CommuteComparison | null>(() => {
     if (!environment) return null;
-    return compareCommute(environment, profile, compareHour);
+    const today = environment.currentTime.slice(0, 10);
+    const currentHour = Number(environment.currentTime.slice(11, 13));
+    const commuteDate = resolveDate(compareHour, compareHour + 1, currentHour, today);
+    return compareCommute(environment, profile, compareHour, commuteDate);
   }, [environment, profile, compareHour]);
 
   const chart = useMemo(() => {

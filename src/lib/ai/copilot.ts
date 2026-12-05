@@ -3,6 +3,7 @@ import { fetchLiveEnvironment } from "../environment";
 import { buildIndoorOutlook } from "../indoor";
 import { buildPlan } from "../plan";
 import { compareCommute } from "../commute";
+import { resolveDate } from "../plan/helpers";
 import type {
   CommuteComparison,
   CopilotAnswer,
@@ -38,10 +39,15 @@ export async function runCopilot(
   const environment = await loadEnvironmentForProfile(profile);
   const plan = buildPlan(environment, profile);
   const indoor: IndoorOutlook = buildIndoorOutlook(environment, profile);
+  const commuteHour = Number(profile.commuteTime.slice(0, 2));
+  const currentHour = Number(environment.currentTime.slice(11, 13));
+  const today = environment.currentTime.slice(0, 10);
+  const commuteDate = resolveDate(commuteHour, commuteHour + 1, currentHour, today);
   const commute: CommuteComparison = compareCommute(
     environment,
     profile,
-    Number(profile.commuteTime.slice(0, 2)),
+    commuteHour,
+    commuteDate,
   );
   const context = buildCopilotContext(environment, profile, plan, indoor, commute);
 

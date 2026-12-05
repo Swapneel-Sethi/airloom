@@ -51,7 +51,7 @@ Named facts available in context:
 - FACT: planningThreshold (canonical planning threshold in µg/m³ for this household; use this exact number, never a default)
 `;
 
-    const body = {
+    const baseBody = {
       model,
       systemInstruction: {
         parts: [{ text: systemInstruction }],
@@ -100,95 +100,124 @@ Named facts available in context:
       },
     };
 
-    let response: Response;
-    try {
-      // 6 second timeout for Gemini
-      response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-        {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            "x-goog-api-key": this.apiKey,
-          },
-          body: JSON.stringify(body),
-          signal: AbortSignal.timeout(6000),
-          cache: "no-store",
-        },
-      );
-    } catch (error) {
-      const timedOut = error instanceof Error && error.name === "TimeoutError";
-      throw new AiError(
-        timedOut ? "timeout" : "provider-error",
-        timedOut ? "Gemini request timed out" : "Gemini request failed",
-      );
-    }
-
-    if (!response.ok) {
-      throw new AiError("provider-error", `Gemini returned status ${response.status}`);
-    }
-
-    const data = (await response.json()) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-        finishReason?: string;
-      }>;
-      promptFeedback?: { blockReason?: string };
-    };
-
-    if (data.promptFeedback?.blockReason) {
-      throw new AiError("blocked", "Gemini blocked the request");
-    }
-
-    const text =
-      data.candidates?.[0]?.content?.parts
-        ?.map((part: { text?: string }) => part.text ?? "")
-        .join("")
-        .trim() ?? "";
-
-    if (!text) throw new AiError("invalid-output", "Gemini returned an empty response");
-
-    // With responseMimeType: application/json, text should be valid JSON
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      // Fallback: try to extract JSON
-      const start = text.indexOf("{");
-      const end = text.lastIndexOf("}");
-      if (start === -1 || end === -1) {
-        throw new AiError("invalid-output", "Gemini response was not JSON");
+    // Single retry for invalid JSON/schema failures
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let body: typeof baseBody;
+      if (attempt === 0) {
+        body = baseBody;
+      } else {
+        body = {
+          ...baseBody,
+          contents: [
+            {
+              role: "user",
+              parts: [
+                {
+                  text: `Question: ${question}\n\nVerified context (JSON):\n${JSON.stringify(context)}\n\nIMPORTANT: Your previous response failed validation. You MUST return valid JSON only, matching the exact response schema. Do not include any markdown formatting, code blocks, or explanatory text. Every number must appear in the verified context.`,
+                },
+              ],
+            },
+          ],
+        };
       }
+
+      let response: Response;
       try {
-        parsed = JSON.parse(text.slice(start, end + 1));
-      } catch {
-        throw new AiError("invalid-output", "Gemini response could not be parsed");
+        // 6 second timeout for Gemini
+        response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+          {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-goog-api-key": this.apiKey,
+            },
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(6000),
+            cache: "no-store",
+          },
+        );
+      } catch (error) {
+        const timedOut = error instanceof Error && error.name === "TimeoutError";
+        throw new AiError(
+          timedOut ? "timeout" : "provider-error",
+          timedOut ? "Gemini request timed out" : "Gemini request failed",
+        );
       }
+
+      if (!response.ok) {
+        throw new AiError("provider-error", `Gemini returned status ${response.status}`);
+      }
+
+      const data = (await response.json()) as {
+        candidates?: Array<{
+          content?: { parts?: Array<{ text?: string }> };
+          finishReason?: string;
+        }>;
+        promptFeedback?: { blockReason?: string };
+      };
+
+      if (data.promptFeedback?.blockReason) {
+        throw new AiError("blocked", "Gemini blocked the request");
+      }
+
+      const text =
+        data.candidates?.[0]?.content?.parts
+          ?.map((part: { text?: string }) => part.text ?? "")
+          .join("")
+          .trim() ?? "";
+
+      if (!text) throw new AiError("invalid-output", "Gemini returned an empty response");
+
+      // With responseMimeType: application/json, text should be valid JSON
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        // Fallback: try to extract JSON
+        const start = text.indexOf("{");
+        const end = text.lastIndexOf("}");
+        if (start === -1 || end === -1) {
+          if (attempt === 0) continue; // retry once
+          throw new AiError("invalid-output", "Gemini response was not JSON");
+        }
+        try {
+          parsed = JSON.parse(text.slice(start, end + 1));
+        } catch {
+          if (attempt === 0) continue; // retry once
+          throw new AiError("invalid-output", "Gemini response could not be parsed");
+        }
+      }
+
+      const validated = copilotAnswerSchema.safeParse(parsed);
+      if (!validated.success) {
+        if (attempt === 0) continue; // retry once
+        throw new AiError(
+          "invalid-output",
+          `Gemini response did not match schema: ${validated.error.issues.map((i) => i.path.join(".")).join(", ")}`,
+        );
+      }
+
+      // Grounding validation - use shared validator
+      const groundingResult = validateNumberGrounding(validated.data, JSON.stringify(context));
+      if (!groundingResult.valid) {
+        if (attempt === 0) continue; // retry once
+        throw new AiError("invalid-output", groundingResult.errors.join(", "));
+      }
+
+      return {
+        answer: validated.data,
+        meta: {
+          provider: "gemini",
+          model,
+          fallbackReason: null,
+          promptVersion: PROMPT_VERSION,
+          latencyMs: Date.now() - startedAt,
+        },
+      };
     }
 
-    const validated = copilotAnswerSchema.safeParse(parsed);
-    if (!validated.success) {
-      throw new AiError(
-        "invalid-output",
-        `Gemini response did not match schema: ${validated.error.issues.map((i) => i.path.join(".")).join(", ")}`,
-      );
-    }
-
-    // Grounding validation - use shared validator
-    const groundingResult = validateNumberGrounding(validated.data, JSON.stringify(context));
-    if (!groundingResult.valid) {
-      throw new AiError("invalid-output", groundingResult.errors.join(", "));
-    }
-
-    return {
-      answer: validated.data,
-      meta: {
-        provider: "gemini",
-        model,
-        fallbackReason: null,
-        promptVersion: PROMPT_VERSION,
-        latencyMs: Date.now() - startedAt,
-      },
-    };
+    // Should not reach here
+    throw new AiError("invalid-output", "Gemini failed after retry");
   }
 }

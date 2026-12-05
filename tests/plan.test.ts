@@ -93,3 +93,16 @@ test("a missing PM2.5 forecast is unavailable, not zero exposure", () => {
   assert.equal(plan.outdoorExposureProxy, null);
   assert.equal(plan.baselineExposureProxy, null);
 });
+
+test("plan for no transport shows no commute recommendation", () => {
+  const profileNoTransport = { ...freshOnboardingProfile(), transport: [] };
+  const plan = buildPlan(delhi, profileNoTransport);
+  assert.equal(plan.available, true);
+  const commuteBlock = plan.blocks.find((b) => b.block === "commute");
+  assert.ok(commuteBlock);
+  assert.ok(commuteBlock.action.includes("transport"));
+  assert.ok(commuteBlock.why.some((w) => w.includes("mode")));
+  assert.ok(!commuteBlock.action.toLowerCase().includes("take"));
+  assert.ok(!commuteBlock.action.toLowerCase().includes("keep"));
+  assert.equal(commuteBlock.impact, null);
+});
