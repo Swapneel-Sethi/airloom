@@ -46,7 +46,7 @@ Airloom — PromptWars Virtual Main Challenge 06
 - Acute health safety gate implemented in `src/lib/ai/providers/registry.ts` (lines 56-65) and `src/lib/ai/fallback/safety.ts`
 - Safety response ("Airloom is not a medical service") implemented in `fallback/safety.ts` `acuteHealthAnswer()`
 - Model never called for acute scenarios (verified at `copilot.ts` and `registry.ts`)
-- Test coverage: `test("acute safety scenarios are handled by the safety gate")` at `tests/safety.test.ts` and `tests/ai-providers.test.ts`
+- Test coverage: `test("safety gate runs before any model provider")` at `tests/safety.test.ts:14` and `test("safety gate runs before any model call")` at `tests/ai-providers.test.ts:51`
 - Not claimed as used, not claimed as compliant; implementation verified against the current repository source and production behavior
 
 ## Security
