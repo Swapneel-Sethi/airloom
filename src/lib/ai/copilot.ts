@@ -13,6 +13,7 @@ import type {
 } from "../types";
 import { buildCopilotContext, type CopilotContext } from "./context";
 import { ProviderRegistry } from "./providers/registry";
+import { PROMPT_VERSION } from "./schema";
 
 export interface CopilotResult {
   answer: CopilotAnswer;
@@ -58,7 +59,7 @@ export async function runCopilot(
       provider: result.provider as "gemini" | "rules" | "nemotron",
       model: null,
       fallbackReason: result.fallbackReason,
-      promptVersion: "airloom-copilot-v1",
+      promptVersion: PROMPT_VERSION,
       latencyMs: Date.now() - startedAt,
     },
     context,

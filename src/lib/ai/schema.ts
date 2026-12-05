@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export const PROMPT_VERSION = "airloom-copilot-v1";
+
 export const copilotAnswerSchema = z.object({
   recommendation: z.string().min(1).max(600),
   why: z.array(z.string().min(1).max(320)).min(1).max(4),
@@ -10,31 +12,3 @@ export const copilotAnswerSchema = z.object({
 });
 
 export type ValidatedCopilotAnswer = z.infer<typeof copilotAnswerSchema>;
-
-export const geminiResponseSchema = {
-  type: "OBJECT",
-  properties: {
-    recommendation: { type: "STRING" },
-    why: { type: "ARRAY", items: { type: "STRING" } },
-    whatToDo: { type: "ARRAY", items: { type: "STRING" } },
-    alternative: { type: "STRING" },
-    dataUsed: { type: "ARRAY", items: { type: "STRING" } },
-    safetyNote: { type: "STRING", nullable: true },
-  },
-  required: [
-    "recommendation",
-    "why",
-    "whatToDo",
-    "alternative",
-    "dataUsed",
-    "safetyNote",
-  ],
-  propertyOrdering: [
-    "recommendation",
-    "why",
-    "whatToDo",
-    "alternative",
-    "dataUsed",
-    "safetyNote",
-  ],
-};

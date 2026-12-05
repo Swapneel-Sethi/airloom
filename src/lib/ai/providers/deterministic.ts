@@ -1,8 +1,7 @@
 import type { CopilotContext } from "../context";
 import type { ProviderResult } from "./base";
 import { deterministicAnswer } from "../fallback";
-
-const PROMPT_VERSION = "airloom-copilot-v1";
+import { PROMPT_VERSION } from "../schema";
 
 export class DeterministicProvider {
   readonly name = "deterministic";

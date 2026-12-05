@@ -1,6 +1,6 @@
 import type { CopilotContext } from "../context";
 import type { ProviderResult } from "./base";
-import { copilotAnswerSchema } from "../schema";
+import { copilotAnswerSchema, PROMPT_VERSION } from "../schema";
 import { AiError } from "./base";
 
 const DEFAULT_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b";
@@ -180,5 +180,3 @@ CRITICAL: You must return valid JSON only. Do not include any markdown formattin
     };
   }
 }
-
-export const PROMPT_VERSION = "airloom-copilot-v1";

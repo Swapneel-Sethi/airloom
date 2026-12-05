@@ -1,6 +1,6 @@
 import type { CopilotContext } from "../context";
 import type { ProviderResult } from "./base";
-import { copilotAnswerSchema } from "../schema";
+import { copilotAnswerSchema, PROMPT_VERSION } from "../schema";
 import { AiError } from "./base";
 import { validateNumberGrounding } from "../grounding";
 
@@ -192,5 +192,3 @@ Named facts available in context:
     };
   }
 }
-
-export const PROMPT_VERSION = "airloom-copilot-v1";
