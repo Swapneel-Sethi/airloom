@@ -9,7 +9,7 @@
 
 ## Unit tests
 
-Canonical suite: `tests/**/*.test.ts` — **100 tests across 17 files, 0 failures**. `npm test` runs only this suite. The former monolithic `scripts/selfcheck.test.ts` has been retired; its unique profile-store tests were migrated into `tests/profiles.test.ts`.
+Canonical suite: `tests/**/*.test.ts` — **115 tests across 17 files, 0 failures**. `npm test` runs only this suite. The former monolithic `scripts/selfcheck.test.ts` has been retired; its unique profile-store tests were migrated into `tests/profiles.test.ts`.
 
 | File | Tests | Focus |
 | --- | ---: | --- |
@@ -21,15 +21,15 @@ Canonical suite: `tests/**/*.test.ts` — **100 tests across 17 files, 0 failure
 | `tests/swaps.test.ts` | 3 | Swap contract, rejection of non-positive savings, CO2 ranking |
 | `tests/demo.test.ts` | 4 | Complete demo environment, honest provenance, demo-city consistency, freshness |
 | `tests/profiles.test.ts` | 31 | Profile defaults and repair, demo profile, legacy migration, multi-profile CRUD, active-id rules, deletion behavior, store dedupe, time validation, storage bounds |
-| `tests/ai-providers.test.ts` | 7 | Nemotron/Gemini availability, deterministic availability, registry order, safety gate before model calls |
-| `tests/grounding.test.ts` | 9 | Unsupported-number rejection, verified-context acceptance, decimals, time ranges, derived percentages, zero/one/percentage edge cases |
-| `tests/contradiction.test.ts` | 4 | Contradictory ranges, consistent answers, unsupported time recommendations, threshold/equipment/transport semantics |
-| `tests/fallback.test.ts` | 2 | Model-free rule engine output, acute-scenario detection |
+| `tests/ai-providers.test.ts` | 14 | Nemotron/Gemini availability, registry order, safety gate before model calls, mocked-fetch Gemini retry and no-retry paths |
+| `tests/grounding.test.ts` | 8 | Unsupported-number rejection, verified-context acceptance, decimals, time ranges, derived percentages, zero/one/percentage edge cases |
+| `tests/contradiction.test.ts` | 6 | Contradictory ranges, consistent answers, unsupported time recommendations, threshold/equipment semantics, transport paraphrase breadth |
+| `tests/fallback.test.ts` | 5 | Model-free rule engine output, acute-scenario detection, late-night and tomorrow window labels |
 | `tests/safety.test.ts` | 3 | Safety gate across acute phrases, non-acute pass-through, no outdoor windows in safety responses |
 | `tests/api.test.ts` | 4 | Copilot schema rejection, required fields, empty `why`/`whatToDo`, empty `dataUsed` default |
 | `tests/csp.test.ts` | 1 | CSP allows Next.js inline hydration scripts |
-| `tests/intent-routing.test.ts` | 7 | Safety, off-topic, purifier, windows, commute, activity, family and swaps routing, including word boundaries |
-| `tests/helpers.test.ts` | 1 | Clamp bounds |
+| `tests/intent-routing.test.ts` | 9 | Safety, off-topic, purifier, windows, commute, activity, family and swaps routing, window/pollution-time precedence, word boundaries |
+| `tests/helpers.test.ts` | 2 | Clamp bounds, all-null environment safety |
 
 Notable boundary coverage:
 
@@ -38,6 +38,8 @@ Notable boundary coverage:
 - Sensitive-household thresholds stay tighter than adult-only thresholds.
 - Legacy profile migration preserves fields; repairs drop only invalid values; active-id and deletion paths keep the store consistent.
 - Grounding rejects numbers not present in verified context, including decimal and time-range cases.
+- Temporal regressions: late-night answers never recommend a window that has already passed, and explicit past clock times resolve to tomorrow.
+- All-null provider responses produce an honest data-unavailable state instead of zero-filled readings.
 - Safety interception is verified before any provider call, and safety answers contain no outdoor time window.
 - Provider availability is tested for configured and missing keys; deterministic rules remain available without keys.
 - API schema tests cover malformed output, missing fields, empty arrays and the `dataUsed` default.

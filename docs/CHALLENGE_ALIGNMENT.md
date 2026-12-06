@@ -20,7 +20,7 @@ Airloom against the PromptWars Virtual Main Challenge 06 requirements.
 | Commute comparison | Done | `/dashboard/exposure`, mode × time × CO2 table |
 | Indoor guidance | Done | `/dashboard/indoor`, infiltration + ventilation window |
 | Sustainable swaps | Done | `/dashboard/swaps`, impact simulator |
-| Grounded AI copilot with structured response | Done | `/api/copilot`, Zod schema, Gemini + rules fallback |
+| Grounded AI copilot with structured response | Done | `/api/copilot`, Zod schema, Nemotron + Gemini + rules fallback |
 | "Why this recommendation" | Done | every plan block and copilot answer has `why` |
 | Data provenance classes | Done | `live` / `cached` / `demo` label on every reading |
 | Deterministic AQI + exposure proxy | Done | `src/lib/aqi.ts`, `src/lib/exposure.ts` |
@@ -39,7 +39,7 @@ Airloom against the PromptWars Virtual Main Challenge 06 requirements.
 
 ## AI
 
-- Gemini 2.5 Flash isolated in `src/lib/ai/`.
+- Nemotron and Gemini isolated in `src/lib/ai/providers/`.
 - Zod validation of model output.
 - Deterministic fallback when key missing or provider fails.
 
@@ -52,4 +52,4 @@ Airloom against the PromptWars Virtual Main Challenge 06 requirements.
 
 ## Stack
 
-Next.js 16.4.6, React 19.3.0, Tailwind 4.3.3, TypeScript, Zod, lucide-react, Gemini 2.5 Flash, Open-Meteo.
+Next.js 16.4.6, React 19.3.0, Tailwind 4.3.3, TypeScript, Zod, lucide-react, NVIDIA Nemotron, Gemini 2.5 Flash, Open-Meteo.

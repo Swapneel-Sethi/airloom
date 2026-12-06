@@ -282,14 +282,18 @@ export async function fetchLiveEnvironment(
     );
     const values = validTodayPoints.map((point) => point.aqi);
 
-    const peakPoint = validTodayPoints.reduce(
-      (best, point) => (point.aqi > best.aqi ? point : best),
-      validTodayPoints[0],
-    );
-    const lowPoint = validTodayPoints.reduce(
-      (best, point) => (point.aqi < best.aqi ? point : best),
-      validTodayPoints[0],
-    );
+    const peakPoint = validTodayPoints.length
+      ? validTodayPoints.reduce(
+          (best, point) => (point.aqi > best.aqi ? point : best),
+          validTodayPoints[0],
+        )
+      : null;
+    const lowPoint = validTodayPoints.length
+      ? validTodayPoints.reduce(
+          (best, point) => (point.aqi < best.aqi ? point : best),
+          validTodayPoints[0],
+        )
+      : null;
 
     const yesterday = new Date(`${today}T00:00:00Z`);
     yesterday.setUTCDate(yesterday.getUTCDate() - 1);
@@ -313,6 +317,11 @@ export async function fetchLiveEnvironment(
     if (!aqi) {
       limitations.push("No PM2.5 or PM10 value returned for this location.");
     }
+    if (values.length === 0) {
+      limitations.push(
+        "No hourly PM2.5 values were returned for today, so Airloom shows no time windows.",
+      );
+    }
 
     const environment: Environment = {
       location,
@@ -333,7 +342,7 @@ export async function fetchLiveEnvironment(
         : null,
       hourly,
       today:
-        values.length > 0 && bestWindow && worstWindow
+        values.length > 0 && bestWindow && worstWindow && peakPoint && lowPoint
           ? {
               avgAqi: Math.round(
                 values.reduce((sum, value) => sum + value, 0) / values.length,

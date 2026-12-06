@@ -296,6 +296,19 @@ export function buildPlan(
       };
     }
 
+    if (stats.count === 0) {
+      return {
+        ...base,
+        action: `${block.label} data unavailable`,
+        reason: `No verified hourly PM2.5 values were returned for this ${block.label.toLowerCase()} block.`,
+        why: [
+          "Airloom does not estimate a value when the provider returns no hourly readings.",
+          "Refresh the reading after the next forecast update.",
+        ],
+        impact: null,
+      };
+    }
+
     if (block.key === "morning") {
       return {
         ...base,

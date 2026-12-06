@@ -27,7 +27,7 @@ Airloom — PromptWars Virtual Main Challenge 06
 - npm ci: PASS (clean install)
 - npm run typecheck: PASS
 - npm run lint: PASS (zero errors, zero warnings)
-- npm run test: PASS (100/100 tests)
+- npm run test: PASS (115/115 tests)
 - npm run build: PASS (19 routes: 14 static, 5 dynamic)
 - CI workflow (GitHub Actions): configured with Node 22 LTS; run status verified after push
 

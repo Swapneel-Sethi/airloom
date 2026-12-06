@@ -16,7 +16,7 @@ On a polluted day a household makes a dozen small calls: whether the run happens
 - Computes US EPA AQI, two-hour low and high windows, an exposure proxy (concentration x hours x mode factor), and an indoor infiltration estimate.
 - Renders a personalized six-block daily plan: when to move, when to stay in, how to travel, what to change first.
 - Compares commute modes on time, exposure proxy, and estimated CO2 at your departure hour.
-- Answers questions with a grounded copilot (Gemini, Zod-validated) that falls back to a deterministic rule engine when the model is unavailable.
+- Answers questions with a grounded copilot (Nemotron then Gemini, Zod-validated, grounding and contradiction checked) that falls back to a deterministic rule engine when the models are unavailable.
 
 ## Design
 
@@ -24,7 +24,7 @@ Adapted from the Superpower design language: single sans family at regular weigh
 
 ## Stack
 
-Next.js 16 App Router, React 19, TypeScript, Tailwind 4, Zod, lucide-react, Gemini 2.5 Flash, Open-Meteo. Hand-rolled SVG charts, no recharts.
+Next.js 16 App Router, React 19, TypeScript, Tailwind 4, Zod, lucide-react, NVIDIA Nemotron, Gemini 2.5 Flash, Open-Meteo. Hand-rolled SVG charts, no recharts.
 
 ## Testing
 

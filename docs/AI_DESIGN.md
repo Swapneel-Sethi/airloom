@@ -7,7 +7,7 @@ Airloom's copilot is a grounded, schema-validated assistant with a deterministic
 The assistant tries providers in order:
 
 1. **Nemotron** (NVIDIA Nemotron 3.5 Super VL 120B) via `src/lib/ai/providers/nemotron.ts` — NVIDIA Open API (`https://integrate.api.nvidia.com/v1/chat/completions`), JSON schema enforced, temperature 0.35, `max_tokens: 1100`, 9-second timeout.
-2. **Gemini 2.5 Flash** via `src/lib/ai/providers/gemini.ts` — Google Generative Language REST API (`generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`), responseSchema enforced, temperature 0.35, `maxOutputTokens: 1100`, `thinkingBudget: 0`, 6-second timeout.
+2. **Gemini 2.5 Flash** via `src/lib/ai/providers/gemini.ts` — Google Generative Language REST API (`generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`), responseSchema enforced, temperature 0.35, `maxOutputTokens: 1100`, 6-second timeout. One controlled retry for invalid JSON, schema failure or ungrounded numbers, with a correction instruction.
 3. **Deterministic rules** via `src/lib/ai/providers/deterministic.ts` — keyword-routed answers for activity, ventilation, commute, indoor, family, swaps, and a general case. Same `CopilotAnswer` shape as model outputs. Answers cite real computed values and never invent data.
 4. **Minimal safe fallback** — if all providers fail validation, a verified safe answer is constructed from the best available window.
 
@@ -31,11 +31,11 @@ Ten rules:
 
 ## Context
 
-`buildCopilotContext` assembles a verified context object from environment, profile, plan, indoor outlook, and commute comparison: location, local time, data source, freshness, AQI, pollutants (value, unit, times guideline), weather, day averages, best/worst windows, exposure proxies, plan blocks, indoor actions, commute options, profile. Every field the model cites is traceable to a source in the app.
+`buildCopilotContext` assembles a verified context object from environment, profile, plan, indoor outlook, and commute comparison: location, local time and current hour, data source, freshness, AQI, pollutants (value, unit, times guideline), weather, day averages, best/worst and named windows with `today`/`tomorrow` labels, exposure proxies, plan blocks, indoor actions, commute options, canonical planning threshold, and profile. Windows that have already passed roll to tomorrow rather than being recommended. Every field the model cites is traceable to a source in the app.
 
 ## Validation
 
-Model output is parsed (first `{` to last `}`), then validated against `copilotAnswerSchema` (Zod): recommendation, why (1-4 items), whatToDo (1-4 items), alternative, dataUsed (1-6 items), safetyNote nullable. Invalid output throws `AiError("invalid-output")` and triggers fallback.
+Model output is parsed (first `{` to last `}`), then validated against `copilotAnswerSchema` (Zod): recommendation, why (1-4 items), whatToDo (1-4 items), alternative, dataUsed (1-6 items), safetyNote nullable. Gemini retries once on invalid JSON, schema failure or an ungrounded number; a second failure throws `AiError("invalid-output")` and triggers fallback. Nemotron failures move straight to the next provider.
 
 ## Fallback
 

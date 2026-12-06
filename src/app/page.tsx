@@ -410,7 +410,7 @@ export default function LandingPage() {
 
                 <div className="mt-4 flex items-center gap-1.5 text-[10px] text-muted-dark">
                   <StatusDot color="var(--sev-good)" />
-                  Gemini response, schema validated
+                  Model response, schema and grounding checked
                 </div>
               </div>
             </div>

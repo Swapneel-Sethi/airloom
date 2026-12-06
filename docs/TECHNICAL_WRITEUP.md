@@ -42,7 +42,7 @@ Exposure proxy = PM2.5 × hours × mode factor. Units: µg/m³·h. Labeled as a 
 
 ## Indoor model
 
-Simple mass-balance style estimate: indoor PM2.5 = outdoor PM2.5 × infiltration factor. Factor starts at 0.62, adjusts for natural (0.8), mechanical (0.45), purifier (× 0.38). Cooking adds a bump (daily +18, sometimes +9, rarely +3 µg/m³). Ventilation window = best two-hour window below 30 µg/m³. Labeled as a planning model, not a sensor reading.
+Simple mass-balance style estimate: indoor PM2.5 = outdoor PM2.5 × infiltration factor. Factor starts at 0.62, adjusts for natural (0.8), mechanical (0.45), purifier (× 0.38). Cooking adds a bump (daily +18, sometimes +9, rarely +3 µg/m³). Ventilation window = best two-hour window below the household threshold (30 µg/m³ sensitive, 40 µg/m³ standard), rolled to tomorrow once today's window has passed. Labeled as a planning model, not a sensor reading.
 
 ## AI
 

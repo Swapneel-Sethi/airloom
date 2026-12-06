@@ -8,11 +8,21 @@ import type {
 } from "../types";
 import { HOUSEHOLD_OPTIONS, TRANSPORT_OPTIONS } from "../constants";
 import { PLANNING_THRESHOLDS } from "../profile";
+import { findBestWindow } from "../windows";
+import { shiftDate } from "../plan/helpers";
 import { formatNumber } from "../format";
+
+export interface CopilotWindow {
+  label: string;
+  pm25: number;
+  aqi: number;
+  day: "today" | "tomorrow";
+}
 
 export interface CopilotContext {
   location: string;
   localTime: string;
+  currentHour: number;
   dataSource: string;
   freshness: string;
   aqi: { value: number; category: string; dominant: string } | null;
@@ -24,12 +34,12 @@ export interface CopilotContext {
   }>;
   weather: { temperature: number; humidity: number; wind: number; condition: string } | null;
   dayAverages: { averageAqi: number; peakAqi: number; peakHour: string } | null;
-  bestWindow: { label: string; pm25: number; aqi: number } | null;
-  worstWindow: { label: string; pm25: number; aqi: number } | null;
-  morningWindow: { label: string; pm25: number; aqi: number } | null;
-  afternoonWindow: { label: string; pm25: number; aqi: number } | null;
-  eveningWindow: { label: string; pm25: number; aqi: number } | null;
-  tonightWindow: { label: string; pm25: number; aqi: number } | null;
+  bestWindow: CopilotWindow | null;
+  worstWindow: CopilotWindow | null;
+  morningWindow: CopilotWindow | null;
+  afternoonWindow: CopilotWindow | null;
+  eveningWindow: CopilotWindow | null;
+  tonightWindow: CopilotWindow | null;
   exposure: { plannedProxy: number | null; currentRoutineProxy: number | null };
   plan: Array<{
     block: string;
@@ -123,9 +133,61 @@ export function buildCopilotContext(
   commute: CommuteComparison,
 ): CopilotContext {
   const date = environment.currentTime.slice(0, 10);
+  const currentHour = Number(environment.currentTime.slice(11, 13));
+  const tomorrow = shiftDate(date, 1);
+
+  /**
+   * Rolling window: today's window while it still has time left, otherwise the
+   * same window tomorrow with a truthful day label. Never returns a window that
+   * has already fully passed.
+   */
+  const rollingWindow = (fromHour: number, toHour: number): CopilotWindow | null => {
+    const todayWindow =
+      toHour > currentHour
+        ? windowAverage(environment.hourly, date, fromHour, toHour)
+        : null;
+    if (todayWindow) return { ...todayWindow, day: "today" };
+    const tomorrowWindow = windowAverage(
+      environment.hourly,
+      tomorrow,
+      fromHour,
+      toHour,
+    );
+    return tomorrowWindow
+      ? {
+          ...tomorrowWindow,
+          label: `Tomorrow ${tomorrowWindow.label}`,
+          day: "tomorrow",
+        }
+      : null;
+  };
+
+  const planBest: CopilotWindow | null = plan.bestWindow
+    ? {
+        label: plan.bestWindow.label,
+        pm25: plan.bestWindow.avgPm25,
+        aqi: plan.bestWindow.avgAqi,
+        day: "today",
+      }
+    : null;
+  const tomorrowBest = planBest
+    ? null
+    : findBestWindow(environment.hourly, tomorrow, 6);
+  const bestWindow: CopilotWindow | null =
+    planBest ??
+    (tomorrowBest
+      ? {
+          label: `Tomorrow ${tomorrowBest.label}`,
+          pm25: tomorrowBest.avgPm25,
+          aqi: tomorrowBest.avgAqi,
+          day: "tomorrow",
+        }
+      : null);
+
   return {
     location: environment.location.name,
     localTime: `${environment.currentTime.slice(0, 10)} ${environment.currentTime.slice(11, 16)} local`,
+    currentHour,
     dataSource:
       environment.source === "demo"
         ? "Demo scenario with seeded values"
@@ -166,24 +228,19 @@ export function buildCopilotContext(
           peakHour: `${String(environment.today.peakHour).padStart(2, "0")}:00`,
         }
       : null,
-    bestWindow: plan.bestWindow
-      ? {
-          label: plan.bestWindow.label,
-          pm25: plan.bestWindow.avgPm25,
-          aqi: plan.bestWindow.avgAqi,
-        }
-      : null,
+    bestWindow,
     worstWindow: plan.worstWindow
       ? {
           label: plan.worstWindow.label,
           pm25: plan.worstWindow.avgPm25,
           aqi: plan.worstWindow.avgAqi,
+          day: "today",
         }
       : null,
-    morningWindow: windowAverage(environment.hourly, date, 6, 11),
-    afternoonWindow: windowAverage(environment.hourly, date, 12, 17),
-    eveningWindow: windowAverage(environment.hourly, date, 17, 22),
-    tonightWindow: windowAverage(environment.hourly, date, 20, 23),
+    morningWindow: rollingWindow(6, 11),
+    afternoonWindow: rollingWindow(12, 17),
+    eveningWindow: rollingWindow(17, 22),
+    tonightWindow: rollingWindow(20, 23),
     exposure: {
       plannedProxy: plan.outdoorExposureProxy,
       currentRoutineProxy: plan.baselineExposureProxy,

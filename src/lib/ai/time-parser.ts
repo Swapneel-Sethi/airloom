@@ -1,9 +1,19 @@
-import type { CopilotContext } from "./context";
+import type { CopilotContext, CopilotWindow } from "./context";
 
 export interface ExplicitTime {
   hour: number;
   minute: number;
   label: string;
+}
+
+/**
+ * Extract the start and end hour from a window label such as
+ * "06:00 to 11:00" or "Tomorrow, 06:00 to 11:00".
+ */
+function labelHours(label: string): { start: number; end: number } | null {
+  const match = label.match(/(\d{1,2}):\d{2}\s+to\s+(\d{1,2}):\d{2}/);
+  if (!match) return null;
+  return { start: Number(match[1]), end: Number(match[2]) };
 }
 
 /**
@@ -79,34 +89,46 @@ export function evaluateRequestedOutdoorTime(
   context: CopilotContext
 ): {
   requestedTimeLabel: string;
+  requestedDay: "today" | "tomorrow";
   requestedPm25: number | null;
   requestedAqi: number | null;
   isWithinBestWindow: boolean;
   isWithinEveningWindow: boolean;
-  bestWindow: { label: string; pm25: number; aqi: number } | null;
-  eveningWindow: { label: string; pm25: number; aqi: number } | null;
+  bestWindow: CopilotWindow | null;
+  eveningWindow: CopilotWindow | null;
 } {
-  const requestedTimeLabel = `${String(requestedHour).padStart(2, "0")}:${String(requestedMinute).padStart(2, "0")}`;
+  // A clock time that already passed today is answered for its next occurrence.
+  const requestedDay: "today" | "tomorrow" =
+    requestedHour < context.currentHour ? "tomorrow" : "today";
+  const clock = `${String(requestedHour).padStart(2, "0")}:${String(requestedMinute).padStart(2, "0")}`;
+  const requestedTimeLabel =
+    requestedDay === "tomorrow" ? `Tomorrow ${clock}` : clock;
 
   // Check if requested time falls within best window
   let isWithinBestWindow = false;
   let requestedPm25: number | null = null;
   let requestedAqi: number | null = null;
 
-  if (context.bestWindow) {
-    const [startStr, endStr] = context.bestWindow.label.split(" to ");
-    const startHour = parseInt(startStr.split(":")[0], 10);
-    const endHour = parseInt(endStr.split(":")[0], 10);
-    isWithinBestWindow = requestedHour >= startHour && requestedHour < endHour;
+  const bestRange = context.bestWindow
+    ? labelHours(context.bestWindow.label)
+    : null;
+  if (context.bestWindow && context.bestWindow.day === requestedDay && bestRange) {
+    isWithinBestWindow =
+      requestedHour >= bestRange.start && requestedHour < bestRange.end;
   }
 
   // Check evening window
   let isWithinEveningWindow = false;
-  if (context.eveningWindow) {
-    const [startStr, endStr] = context.eveningWindow.label.split(" to ");
-    const startHour = parseInt(startStr.split(":")[0], 10);
-    const endHour = parseInt(endStr.split(":")[0], 10);
-    isWithinEveningWindow = requestedHour >= startHour && requestedHour < endHour;
+  const eveningRange = context.eveningWindow
+    ? labelHours(context.eveningWindow.label)
+    : null;
+  if (
+    context.eveningWindow &&
+    context.eveningWindow.day === requestedDay &&
+    eveningRange
+  ) {
+    isWithinEveningWindow =
+      requestedHour >= eveningRange.start && requestedHour < eveningRange.end;
     requestedPm25 = context.eveningWindow.pm25;
     requestedAqi = context.eveningWindow.aqi;
   }
@@ -120,20 +142,19 @@ export function evaluateRequestedOutdoorTime(
   ];
 
   for (const { window } of windows) {
-    if (window) {
-      const [startStr, endStr] = window.label.split(" to ");
-      const startHour = parseInt(startStr.split(":")[0], 10);
-      const endHour = parseInt(endStr.split(":")[0], 10);
-      if (requestedHour >= startHour && requestedHour < endHour) {
-        requestedPm25 = window.pm25;
-        requestedAqi = window.aqi;
-        break;
-      }
+    if (!window || window.day !== requestedDay) continue;
+    const range = labelHours(window.label);
+    if (!range) continue;
+    if (requestedHour >= range.start && requestedHour < range.end) {
+      requestedPm25 = window.pm25;
+      requestedAqi = window.aqi;
+      break;
     }
   }
 
   return {
     requestedTimeLabel,
+    requestedDay,
     requestedPm25,
     requestedAqi,
     isWithinBestWindow,

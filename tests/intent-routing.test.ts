@@ -22,7 +22,7 @@ test("fallback intent routing: safety, off-topic, purifier, windows, commute, ac
     ["Tell me a joke", "generic"],
     ["What is the best time to run?", "outdoor-activity"],
     ["What is the lowest pollution window tonight?", "best-time"],
-    ["What is the best time to open the windows?", "best-time"],
+    ["What is the best time to open the windows?", "indoor-windows"],
     ["Compare car versus transit", "commute"],
     ["I have chest pain", "safety"],
     ["I cannot breathe", "safety"],
@@ -128,6 +128,46 @@ test("indoor-windows intent: windows at night", () => {
     assert.ok(intent !== null, `${question} should match an intent`);
     assert.equal(intent.name, expectedIntent, `${question} expected ${expectedIntent}`);
   }
+});
+
+test("indoor-windows intent: best time to open/ventilate windows", () => {
+  const cases: Array<[string, string]> = [
+    ["What is the best time to open the windows?", "indoor-windows"],
+    ["When should I open the windows?", "indoor-windows"],
+    ["When should I ventilate the room?", "indoor-windows"],
+    ["What is the best time to air out the room?", "indoor-windows"],
+    ["Best time to open windows tonight", "indoor-windows"],
+    ["When to ventilate", "indoor-windows"],
+  ];
+
+  let matched = 0;
+  for (const [question, expectedIntent] of cases) {
+    const normalized = question.toLowerCase();
+    const intent = matchIntentForTest(normalized);
+    assert.ok(intent !== null, `${question} should match an intent`);
+    assert.equal(intent.name, expectedIntent, `${question} expected ${expectedIntent}`);
+    matched += 1;
+  }
+  assert.equal(matched, cases.length);
+});
+
+test("best-time intent: outdoor pollution queries", () => {
+  const cases: Array<[string, string]> = [
+    ["When is the lowest pollution time to go outside?", "best-time"],
+    ["What is the best time to run?", "outdoor-activity"],
+    ["When should I exercise?", "outdoor-activity"],
+    ["What is the best time to walk?", "outdoor-activity"],
+  ];
+
+  let matched = 0;
+  for (const [question, expectedIntent] of cases) {
+    const normalized = question.toLowerCase();
+    const intent = matchIntentForTest(normalized);
+    assert.ok(intent !== null, `${question} should match an intent`);
+    assert.equal(intent.name, expectedIntent, `${question} expected ${expectedIntent}`);
+    matched += 1;
+  }
+  assert.equal(matched, cases.length);
 });
 
 test("word boundaries prevent car matching care and walk hijacking family", () => {

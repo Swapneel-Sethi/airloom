@@ -1,6 +1,8 @@
-# Airloom Audit Closure Matrix
+# Airloom Audit Closure Matrix (historical record)
 
-All findings from FREEBUFF, Google Antigravity, and Arena AI audits verified against the current repository source and production behavior.
+> **Historical scope:** this matrix records the closure pass at commit `5036608`. File paths, line numbers and test references describe that revision. The monolithic `scripts/selfcheck.test.ts` named in the Test column was retired; its unique coverage moved into the focused `tests/*.test.ts` suites. Current verification status is tracked in `AUDIT_RECONCILIATION.md`, `docs/TESTING.md`, and the README.
+
+All findings from FREEBUFF, Google Antigravity, and Arena AI audits verified against the repository source and production behavior at that revision.
 
 Statuses: OPEN | FIXED | VERIFIED | INVALIDATED | DUPLICATE
 
@@ -12,7 +14,7 @@ Statuses: OPEN | FIXED | VERIFIED | INVALIDATED | DUPLICATE
 | S-2 | Antigravity | Critical | Acute safety response must say not a medical service | `fallback.ts` line 78-94: `acuteHealthAnswer()` returns "Airloom is not a medical service" | Already implemented | Same test above | Verified | Verified | VERIFIED |
 | S-3 | Antigravity | Critical | Gemini must never be called for acute scenarios | `copilot.ts` line 51-63: returns deterministic answer immediately, never calls `generateWithGemini` | Already implemented | Unit test proves `isAcuteHealthScenario` returns true for all acute cases | Verified | Verified | VERIFIED |
 | S-4 | Arena AI | High | Intent routing must use word boundaries | `fallback.ts` line 310-321: `INTENT_PATTERNS` all use `\b` word boundaries | Already implemented | `test("word boundaries prevent car matching care")` at selfcheck.test.ts:906 | Verified | Verified | VERIFIED |
-| S-5 | Arena AI | High | Intent routing order: Safety > Off-topic > Purifier > Windows > Commute > Activity > Family > Swaps > Generic | `fallback.ts` line 310-321: Patterns ordered exactly as required | Already implemented | `test("fallback intent routing...")` at selfcheck.test.ts:805 with 28 table-driven cases | Verified | Verified | VERIFIED |
+| S-5 | Arena AI | High | Intent routing must resolve activity, window and pollution-time questions deterministically | Current precedence in `fallback/intent.ts`: acute safety, explicit time + activity, child + activity + time, pollution-time, activity + time, window + time, then pattern order (purifier, remote work, commute, best time, windows, family, activity, swaps), then generic | Reworked after the historical closure pass | `tests/intent-routing.test.ts` (9 cases, including window and pollution-time precedence) | Verified | Verified | VERIFIED |
 | S-6 | Arena AI | High | `car` must not match `care`; `walk` must not hijack family | `fallback.ts` uses `\bcar\b` and `\bfamily\b` etc. | Already implemented | Same word boundary test | Verified | Verified | VERIFIED |
 | S-7 | Antigravity | High | No API keys logged | `gemini.ts` sends key only in `x-goog-api-key` header, never logs it | Already implemented | Code review | Verified | Verified | VERIFIED |
 | S-8 | Arena AI | High | Stable JSON error codes on API routes | `copilot/route.ts` uses `{ error: { code, message } }` with codes: invalid-request, rate-limited, environment-unavailable, assistant-unavailable | Already implemented | Code review | Verified | Verified | VERIFIED |
@@ -105,9 +107,9 @@ Statuses: OPEN | FIXED | VERIFIED | INVALIDATED | DUPLICATE
 
 | ID | Source | Severity | Finding | Current State | Fix | Test | Runtime | Production | Status |
 |----|--------|----------|---------|---------------|-----|------|---------|------------|--------|
-| AI-1 | Arena AI | High | Gemini retry on invalid JSON/schema failure | `gemini.ts`: `attempt()` function with retry on `invalid-output` error, one retry with correction instruction | Added retry logic | Code review | Verified | Verified | VERIFIED |
-| AI-2 | Arena AI | High | Gemini number grounding | `gemini.ts`: `checkNumberGrounding()` verifies all numeric claims against context JSON | Added grounding check | Code review | Verified | Verified | VERIFIED |
-| AI-3 | Arena AI | High | One authoritative schema (Zod = Gemini schema) | `schema.ts`: `copilotAnswerSchema` (Zod) and `geminiResponseSchema` kept in sync | Already implemented | Code review | Verified | Verified | VERIFIED |
+| AI-1 | Arena AI | High | Gemini retry on invalid JSON/schema failure | `providers/gemini.ts`: single controlled retry inside the attempt loop, with a correction instruction and a 6 second timeout | Added retry logic | `tests/ai-providers.test.ts`: mocked-fetch tests for valid first response, invalid JSON, schema failure, ungrounded number, second failure, timeout and HTTP errors | Verified | Verified | VERIFIED |
+| AI-2 | Arena AI | High | Gemini number grounding | `providers/gemini.ts`: `validateNumberGrounding()` verifies all numeric claims against context JSON | Added grounding check | `tests/grounding.test.ts` (8 cases) plus retry test for an ungrounded number | Verified | Verified | VERIFIED |
+| AI-3 | Arena AI | High | One authoritative output schema | `schema.ts`: `copilotAnswerSchema` is the single Zod source; provider-native response schemas are generated from the same field contract. The unused duplicate `geminiResponseSchema` was removed | Removed dead duplicate schema | Code review | Verified | Verified | VERIFIED |
 | AI-4 | Arena AI | High | Fallback reason observable | `copilot.ts`: `fallbackReason` set to "safety-gate", "no-key", or error code | Already implemented | Code review | Verified | Verified | VERIFIED |
 | AI-5 | Arena AI | High | Provider honesty (Gemini vs rules) | `assistant/page.tsx`: Shows "Gemini" or "Built in rule engine" with fallback reason | Already implemented | Code review | Verified | Verified | VERIFIED |
 
@@ -140,10 +142,6 @@ Statuses: OPEN | FIXED | VERIFIED | INVALIDATED | DUPLICATE
 
 ## Summary
 
-Total findings: 47
-Verified: 47
-Invalidated: 0
-Duplicate: 0
-Open: 0
+Historical closure pass: 47 findings, 47 verified, 0 invalidated, 0 duplicate, 0 open.
 
-All 47 audit findings from all three auditors have been resolved and verified. Every fix includes source verification, regression tests, and production verification.
+Current repository state (final hardening pass): 115 tests across 17 files, 0 failures; typecheck, lint and production build pass. Later fixes after commit `5036608` are recorded in `AUDIT_RECONCILIATION.md`.

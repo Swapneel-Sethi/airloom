@@ -92,6 +92,28 @@ test("a missing PM2.5 forecast is unavailable, not zero exposure", () => {
   assert.equal(plan.worstWindow, null);
   assert.equal(plan.outdoorExposureProxy, null);
   assert.equal(plan.baselineExposureProxy, null);
+  for (const block of plan.blocks) {
+    assert.ok(
+      !/(^|[^\d.])0 µg\/m³/.test(block.reason),
+      `${block.block} must not report a fake zero: ${block.reason}`,
+    );
+    assert.ok(
+      !/(^|[^\d.])0 µg\/m³/.test(block.why.join(" ")),
+      `${block.block} must not report a fake zero in why: ${block.why.join(" ")}`,
+    );
+  }
+
+  const afternoon = plan.blocks.find((block) => block.block === "afternoon");
+  assert.ok(afternoon);
+  assert.ok(
+    afternoon.action.toLowerCase().includes("unavailable"),
+    `afternoon block must report missing data: ${afternoon.action}`,
+  );
+  assert.equal(afternoon.impact, null);
+  assert.ok(
+    afternoon.why.some((item) => item.includes("does not estimate a value")),
+    afternoon.why.join(" | "),
+  );
 });
 
 test("plan for no transport shows no commute recommendation", () => {

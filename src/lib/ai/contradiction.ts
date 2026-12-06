@@ -73,6 +73,21 @@ function getValidTimeRanges(context: CopilotContext): Array<{ label: string; sta
 }
 
 /**
+ * Map a transport phrase to the canonical transport option value.
+ */
+function modeFromTerm(term: string): string | null {
+  const normalized = term.toLowerCase();
+  if (/\b(car|vehicle|driv\w*)\b/.test(normalized)) return "car";
+  if (/\b(scooter|motorcycle|motor bike|two[- ]wheeler)\b/.test(normalized)) {
+    return "two-wheeler";
+  }
+  if (/\b(cycle|bicycle|bike)\b/.test(normalized)) return "cycle";
+  if (/\b(bus|metro|public transport|train)\b/.test(normalized)) return "transit";
+  if (/\b(walk\w*)\b/.test(normalized)) return "walk";
+  return null;
+}
+
+/**
  * Check if a time string (HH:MM) is contained within any valid time range from context.
  */
 function isTimeInValidRanges(timeStr: string, context: CopilotContext): boolean {
@@ -144,22 +159,66 @@ export function validateContradictions(
   }
 
   // Transport recommendations must stay inside the selected modes.
+  const transportErrors: string[] = [];
+  const checkMode = (mode: string) => {
+    const label = TRANSPORT_OPTIONS.find((option) => option.value === mode)?.label;
+    if (!label) return;
+    if (!context.profile.transport.some((item) => item === label)) {
+      transportErrors.push(
+        `Transport mode "${label}" recommended but not selected in the profile`,
+      );
+    }
+  };
+
+  const transportVerb =
+    "(?:take|takes|use|using|choose|choosing|switch to|go by|travel by|commute by|recommend|prefer)";
   const modeByWord: Array<[RegExp, string]> = [
-    [/\b(?:take|use|choose|switch to)\s+(?:the\s+)?(?:bus|metro|train|transit)\b/i, "transit"],
-    [/\b(?:take|use|choose|switch to)\s+(?:the\s+)?(?:car|drive)\b/i, "car"],
-    [/\b(?:take|use|choose|switch to)\s+(?:the\s+)?(?:two wheeler|scooter|motorcycle)\b/i, "two-wheeler"],
-    [/\b(?:take|use|choose|switch to)\s+(?:the\s+)?(?:cycle|bicycle|bike)\b/i, "cycle"],
-    [/\b(?:take|use|choose|switch to)\s+(?:the\s+)?(?:walk|walking)\b/i, "walk"],
-    [/\b(?:take|use|choose|switch to)\s+(?:the\s+)?remote work\b/i, "remote"],
+    [new RegExp(`\\b${transportVerb}\\s+(?:the\\s+|a\\s+)?(?:bus|metro|metro train|public transport|train|transit)\\b`, "i"), "transit"],
+    [new RegExp(`\\b${transportVerb}\\s+(?:the\\s+|a\\s+)?(?:car|vehicle|drive|driving)\\b`, "i"), "car"],
+    [new RegExp(`\\b${transportVerb}\\s+(?:the\\s+|a\\s+)?(?:two[- ]wheeler|scooter|motorcycle|motor bike)\\b`, "i"), "two-wheeler"],
+    [new RegExp(`\\b${transportVerb}\\s+(?:the\\s+|a\\s+)?(?:cycle|bicycle|bike|cycling)\\b`, "i"), "cycle"],
+    [new RegExp(`\\b${transportVerb}\\s+(?:the\\s+|a\\s+)?(?:walk|walking)\\b`, "i"), "walk"],
+    [new RegExp(`\\b${transportVerb}\\s+(?:the\\s+)?(?:remote work|work from home|wfh)\\b`, "i"), "remote"],
   ];
   for (const [pattern, mode] of modeByWord) {
-    if (!pattern.test(text)) continue;
-    const label = TRANSPORT_OPTIONS.find((option) => option.value === mode)?.label;
-    if (!label) continue;
-    if (!context.profile.transport.some((item) => item === label)) {
-      errors.push(`Transport mode "${label}" recommended but not selected in the profile`);
-    }
+    if (pattern.test(text)) checkMode(mode);
   }
+
+  // Endorsements without an explicit verb: "the car would be the best option".
+  const endorsement =
+    /\b(car|vehicle|driv\w+|scooter|motorcycle|motor bike|two[- ]wheeler|cycle|bicycle|bike|bus|metro|public transport|train|walk\w*)\b([^.]{0,40}?)\b(would be|is|remains)\b([^.]{0,25}?)\b(best|better|preferred|recommended)\b/gi;
+  for (const match of text.matchAll(endorsement)) {
+    const mode = modeFromTerm(match[1]);
+    if (!mode) continue;
+    const bridge = `${match[2]} ${match[3]} ${match[4]}`;
+    if (
+      /\b(?:not|never|n't|avoid|without|rather than|instead of)\b/i.test(bridge)
+    ) {
+      continue;
+    }
+    checkMode(mode);
+  }
+
+  // Imperative recommendations: "Drive to work.", "Walk there.".
+  for (const sentence of text.split(/(?<=[.!?])\s+/)) {
+    if (/^\s*(?:do not|don't|never|avoid)\b/i.test(sentence)) continue;
+    const imperative = sentence.match(
+      /^\s*(?:please\s+)?(drive|driving|walk|walking|cycle|cycling|bike|biking|ride|riding)\b([^.]*)/i,
+    );
+    if (!imperative) continue;
+    const rest = imperative[2] ?? "";
+    if (
+      /^\s*(?:is|was|are|were|can|could|may|might|would|should|seems|looks|remains|means|helps)\b/i.test(
+        rest,
+      )
+    ) {
+      continue;
+    }
+    const mode = modeFromTerm(`${imperative[1]} ${rest}`);
+    if (mode) checkMode(mode);
+  }
+
+  errors.push(...transportErrors);
 
   return { valid: errors.length === 0, errors };
 }

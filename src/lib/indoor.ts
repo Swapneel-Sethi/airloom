@@ -8,6 +8,7 @@ import type {
 import { dateOf } from "./windows";
 import { planningThreshold } from "./profile";
 import { findBestWindow } from "./windows";
+import { shiftDate } from "./plan/helpers";
 import { formatNumber } from "./format";
 
 /**
@@ -52,8 +53,23 @@ export function buildIndoorOutlook(
   const estimated = estimateIndoorPm25(outdoorPm25, profile);
   const purifierAvailable = profile.ventilation.includes("purifier");
   const date = dateOf(environment.currentTime);
+  const currentHour = Number(environment.currentTime.slice(11, 13));
   const ventThreshold = planningThreshold(profile);
-  const bestWindow = findBestWindow(environment.hourly, date, 6, 22, 2);
+  const todayBest = findBestWindow(
+    environment.hourly,
+    date,
+    Math.max(6, currentHour),
+    22,
+    2,
+  );
+  const tomorrowBest = todayBest
+    ? null
+    : findBestWindow(environment.hourly, shiftDate(date, 1), 6, 22, 2);
+  const bestWindow =
+    todayBest ??
+    (tomorrowBest
+      ? { ...tomorrowBest, label: `Tomorrow ${tomorrowBest.label}` }
+      : null);
   const ventilationWindow =
     bestWindow && bestWindow.avgPm25 < ventThreshold ? bestWindow : null;
 
@@ -155,7 +171,7 @@ export function buildIndoorOutlook(
     actions.push({
       id: "ventilate-window",
       title: `Ventilate between ${ventilationWindow.label}`,
-      reason: `Outdoor PM2.5 averages ${formatNumber(ventilationWindow.avgPm25, 0)} µg/m³ in that window, the lowest of the day.`,
+      reason: `Outdoor PM2.5 averages ${formatNumber(ventilationWindow.avgPm25, 0)} µg/m³ in that window, the lowest verified window available.`,
       detail:
         "Open opposite windows for 10 to 20 minutes, then close them. Short exchanges limit the pollution that settles indoors.",
       priority: "today",
@@ -165,7 +181,7 @@ export function buildIndoorOutlook(
     actions.push({
       id: "keep-closed",
       title: "Keep windows closed through the day",
-      reason: `The lowest two hour outdoor average is ${formatNumber(bestWindow?.avgPm25 ?? outdoorPm25, 0)} µg/m³, above the ${ventThreshold} µg/m³ threshold Airloom uses for ventilation.`,
+      reason: `The lowest verified two hour outdoor average is ${formatNumber(bestWindow?.avgPm25 ?? outdoorPm25, 0)} µg/m³, above the ${ventThreshold} µg/m³ threshold Airloom uses for ventilation.`,
       detail:
         "Ventilate briefly after cooking instead, and let the purifier handle the room you occupy.",
       priority: "today",

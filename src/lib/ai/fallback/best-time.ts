@@ -6,11 +6,32 @@ import { pm25, baseDataUsed, getThreshold } from "./helpers";
 export function bestTimeAnswer(context: CopilotContext): CopilotAnswer {
   const best = context.bestWindow;
   const value = pm25(context);
-  if (!best || value === null) {
+  if (value === null) {
     return {
       recommendation: "Hold outdoor activity until a PM2.5 reading is available.",
-      why: ["The provider did not return a usable PM2.5 value for this location."],
+      why: [
+        "The provider did not return a usable PM2.5 value for this location.",
+        "Airloom needs a verified hourly reading before it can judge outdoor exposure.",
+      ],
       whatToDo: ["Refresh the reading.", "Keep the session indoors for now."],
+      alternative: "An indoor session at home with the room closed.",
+      dataUsed: ["Location", "Provider status"],
+      safetyNote: null,
+    };
+  }
+
+  if (!best) {
+    return {
+      recommendation:
+        "No verified window remains today, so Airloom cannot recommend an outdoor slot yet.",
+      why: [
+        "Every verified two hour window in today's forecast has already passed.",
+        "The next forecast refresh brings tomorrow's windows.",
+      ],
+      whatToDo: [
+        "Refresh the reading after the next forecast update.",
+        "Keep the session indoors for now.",
+      ],
       alternative: "An indoor session at home with the room closed.",
       dataUsed: ["Location", "Provider status"],
       safetyNote: null,
@@ -48,7 +69,7 @@ export function bestTimeAnswer(context: CopilotContext): CopilotAnswer {
       : `The lowest pollution window is ${best.label}, but current PM2.5 is already below the planning threshold.`,
     why: [
       `Current PM2.5 is ${formatNumber(value, 0)} µg/m³ with AQI ${context.aqi?.value ?? "unavailable"}.`,
-      `The lowest two hour average is ${formatNumber(best.pm25, 0)} µg/m³ between ${best.label}.`,
+      `The lowest two hour average is ${formatNumber(best.pm25, 0)} µg/m³ in the ${best.label} window.`,
       `Your household planning threshold is ${threshold} µg/m³.`,
     ],
     whatToDo: [
@@ -59,7 +80,7 @@ export function bestTimeAnswer(context: CopilotContext): CopilotAnswer {
     ],
     alternative: nextBest
       ? `If ${best.label} does not work, the next lowest verified window is ${nextBest.label} at ${formatNumber(nextBest.pm25, 0)} µg/m³.`
-      : "No other verified window is available today.",
+      : "No other verified window is available.",
     dataUsed: [...baseDataUsed(context), "Household sensitivity", "Hourly PM2.5 forecast"],
     safetyNote: null,
   };

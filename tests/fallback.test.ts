@@ -7,8 +7,47 @@ import { buildIndoorOutlook } from "../src/lib/indoor";
 import { compareCommute } from "../src/lib/commute";
 import { buildCopilotContext } from "../src/lib/ai/context";
 import { DEFAULT_PROFILE } from "../src/lib/profile";
+import type { Environment } from "../src/lib/types";
 
 const delhi = buildDemoEnvironment("delhi");
+
+function environmentAt(hour: number, minute = 0): Environment {
+  const date = delhi.currentTime.slice(0, 10);
+  const clock = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+  return { ...delhi, currentTime: `${date}T${clock}:00` };
+}
+
+function contextAt(hour: number, minute = 0) {
+  const environment = environmentAt(hour, minute);
+  const plan = buildPlan(environment, DEFAULT_PROFILE);
+  const indoor = buildIndoorOutlook(environment, DEFAULT_PROFILE);
+  const commute = compareCommute(environment, DEFAULT_PROFILE, 8);
+  return {
+    environment,
+    indoor,
+    context: buildCopilotContext(
+      environment,
+      DEFAULT_PROFILE,
+      plan,
+      indoor,
+      commute,
+    ),
+  };
+}
+
+function answerText(answer: {
+  recommendation: string;
+  alternative: string;
+  why: string[];
+  whatToDo: string[];
+}): string {
+  return [
+    answer.recommendation,
+    answer.alternative,
+    ...answer.why,
+    ...answer.whatToDo,
+  ].join(" ");
+}
 
 test("the rule engine answers without a model and handles safety language", () => {
   const plan = buildPlan(delhi, DEFAULT_PROFILE);
@@ -116,4 +155,67 @@ test("acute health scenarios are detected", () => {
   for (const q of notAcute) {
     assert.ok(!isAcuteHealthScenario(q), `${q} should not be acute`);
   }
+});
+
+test("late-night answers never recommend a window that already passed", () => {
+  const { context, indoor } = contextAt(23, 30);
+
+  assert.equal(context.currentHour, 23);
+  assert.equal(context.morningWindow?.day, "tomorrow");
+  assert.ok(context.morningWindow?.label.startsWith("Tomorrow"));
+  assert.equal(context.afternoonWindow?.day, "tomorrow");
+  assert.equal(context.eveningWindow?.day, "tomorrow");
+  assert.equal(context.tonightWindow?.day, "tomorrow");
+  assert.ok(
+    context.bestWindow === null || context.bestWindow.day === "tomorrow",
+    "best window must not be a window that already passed today",
+  );
+  if (indoor.ventilationWindow) {
+    assert.ok(
+      indoor.ventilationWindow.label.startsWith("Tomorrow"),
+      "ventilation window must not be a window that already passed today",
+    );
+  }
+
+  const questions = [
+    "What is the best time to go outside?",
+    "Should I go for a run this morning?",
+    "Should I go for a run at 6 pm?",
+    "When is the lowest pollution time to go outside?",
+    "What is the best time to open the windows?",
+  ];
+
+  for (const question of questions) {
+    const text = answerText(deterministicAnswer(question, context));
+    for (const match of text.matchAll(
+      /(Tomorrow\s+)?(\d{2}):\d{2}\s+to\s+(\d{2}):\d{2}/g,
+    )) {
+      const endHour = Number(match[3]);
+      assert.ok(
+        endHour > 23 || match[1] !== undefined,
+        `"${question}" must label a passed window as tomorrow: ${text}`,
+      );
+    }
+  }
+});
+
+test("windows still ahead today are used for today", () => {
+  const { context } = contextAt(8, 0);
+
+  assert.equal(context.morningWindow?.day, "today");
+  assert.equal(context.afternoonWindow?.day, "today");
+  assert.equal(context.eveningWindow?.day, "today");
+
+  const text = answerText(
+    deterministicAnswer("Should I go for a run this morning?", context),
+  );
+  assert.ok(!text.includes("tomorrow morning"), text);
+});
+
+test("a clock time that already passed is answered for its next occurrence", () => {
+  const { context } = contextAt(23, 30);
+  const text = answerText(
+    deterministicAnswer("Should I go for a run at 6 pm?", context),
+  );
+  assert.ok(text.includes("18:00 tomorrow"), text);
 });

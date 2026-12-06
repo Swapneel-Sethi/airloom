@@ -87,9 +87,23 @@ export function matchIntent(normalized: string): IntentMatch {
     return { intent: "outdoor-activity", hasChild, hasActivity, hasTime, hasExplicitTime: false, requestedHour: null, requestedMinute: null };
   }
 
+  // Pollution-related time queries → best-time (before activity+time)
+  // e.g., "lowest pollution time", "best pollution time", "when is pollution lowest"
+  const hasPollutionTime = /\b(lowest pollution|best.*pollution|safest.*pollution|pollution.*time|when.*pollution)\b/.test(normalized);
+  if (hasPollutionTime && hasTime) {
+    return { intent: "best-time", hasChild, hasActivity, hasTime: true, hasExplicitTime: false, requestedHour: null, requestedMinute: null };
+  }
+
   // Activity + time (no child) → outdoor activity
   if (hasActivity && hasTime) {
     return { intent: "outdoor-activity", hasChild, hasActivity, hasTime, hasExplicitTime: false, requestedHour: null, requestedMinute: null };
+  }
+
+  // Window/ventilation + time → indoor windows (before best-time pattern)
+  const hasWindowVent = /\b(window|ventilate|open|fresh air|air out)\b/.test(normalized);
+  const hasTimeWord = /\b(when|what time|best time|tonight|evening|morning|afternoon|night|time to)\b/.test(normalized);
+  if (hasWindowVent && hasTimeWord) {
+    return { intent: "indoor-windows", hasChild, hasActivity, hasTime: true, hasExplicitTime: false, requestedHour: null, requestedMinute: null };
   }
 
   // Check patterns in order for everything else

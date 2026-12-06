@@ -1,3 +1,7 @@
+# Airloom Audit Reconciliation (historical record)
+
+> **Historical scope:** the verdict, counts and commit references below describe the reconciliation pass at commit `5036608`. They are kept as an audit trail, not as current status. Current verification status is in `docs/TESTING.md`, `docs/SUBMISSION_CHECKLIST.md`, and the README.
+
 ## VERDICT SUMMARY
 
 | Status | Count |
@@ -47,13 +51,13 @@
 9. **Accessibility** contrast tokens fixed, skip link added, LocationDialog focus trap.
 10. **CSP `'unsafe-inline'`** for Next.js hydration — production `/onboarding` and `/dashboard/settings` render correctly.
 
-### Production Verification (commit `5036608`)
+### Production Verification (historical, commit `5036608`)
 
 | Check | Result |
 |-------|--------|
 | Typecheck | PASS |
 | Lint | PASS (0 errors, 4 pre-existing warnings) |
-| Tests | PASS (57/57) |
+| Tests | PASS (57/57 at that commit; current suite 115/115) |
 | Build | PASS |
 | Vercel deployment | READY (commit SHA matches GitHub main) |
 | Production URL | `https://airloom-brown.vercel.app` — HTTP 200 |
@@ -61,6 +65,13 @@
 | `/dashboard/settings` renders | Verified — RSC payload present, hydration scripts execute |
 | Security headers | Verified — CSP, X-CTO, X-Frame-Options, Referrer-Policy, Permissions-Policy all present |
 
-### Final Verdict
+### Final Verdict (historical)
 
-**NOT FULLY RESOLVED** — 11 findings remain OMITTED (cosmetic/enhancement items that do not affect correctness or safety). All correctness, safety, security, and accessibility-critical findings are FIXED or PARTIALLY FIXED. No STILL BROKEN findings remain.
+**NOT FULLY RESOLVED at commit `5036608`** — 11 findings remained OMITTED (cosmetic/enhancement items that do not affect correctness or safety). All correctness, safety, security, and accessibility-critical findings were FIXED or PARTIALLY FIXED. No STILL BROKEN findings remained.
+
+### Current Status (final hardening pass)
+
+- Test suite: 115 tests across 17 files, 0 failures.
+- Typecheck, lint and production build: PASS.
+- Since the historical pass, intent routing, temporal staleness, all-null environment handling, zero-hourly plan blocks, contradiction paraphrases, and Gemini retry behavior received regression tests.
+- The four PARTIALLY FIXED and eleven OMITTED items above remain open by choice; they are cosmetic or enhancement work, not correctness or safety defects. See the final submission report for the current evidence.
