@@ -196,7 +196,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
                 className="inline-flex h-11 items-center gap-1.5 rounded-lg px-2 text-[13px] text-ink-light hover:bg-white/5"
               >
                 <UserRound size={16} className="text-muted-dark" aria-hidden="true" />
-                <span className="max-w-[68px] truncate sm:max-w-[120px]">
+                <span className="hidden max-w-[68px] truncate sm:inline sm:max-w-[120px]">
                   {activeName ?? "Profile"}
                 </span>
                 <ChevronDown size={14} className="text-muted-dark" aria-hidden="true" />
